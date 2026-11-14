@@ -48,9 +48,9 @@ url = "https://<your-server>/mcp"
 
 在 `/oauth/authorize` 授权页，用户可以选择：
 - **Scopes**：
-  - `browser`：调用全部 `browser_*` 浏览器自动化工具与视频投递工具。
-  - `account:read`：读取当前账号信息、API Key 列表、连接状态与用量统计。
-  - `account:write`：创建或吊销 API Key。
+  - `browser`：调用全部 `browser_*` 浏览器自动化工具、视频投递工具以及 `creation_open_publish` 半自动发布工具。
+  - `account:read`：读取当前账号信息、API Key 列表、连接状态、用量统计以及 `creation_list_assets` 资产列表。
+  - `account:write`：创建或吊销 API Key，以及调用 `creation_save_asset`、`creation_repurpose`、`creation_render_export` 创作与排版工具。
 - **浏览器连接绑定策略（Connection Policy）**：
   - `auto`（默认）：自动路由到当前账号下空闲的在线浏览器连接。
   - `pinned`：固定绑定到指定的单个 API Key 连接。

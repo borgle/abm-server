@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 from abm_server.config import Settings
-from abm_server.creation.exports import create_export
+from abm_server.creation.exports import available_styles, create_export
 from abm_server.creation.layout import parse_blocks, render_wechat
+from abm_server.creation.publish import create_publication, open_publication
+from abm_server.creation.render import _CORE_STYLES
 from abm_server.database import Database
-from abm_server.models import CreationAsset, CreationAssetVersion, User
+from abm_server.models import CreationAsset, CreationAssetVersion, CreationMedia, User
 from abm_server.storage import LocalStorage
 
 MARKDOWN = """# 标题
@@ -128,4 +130,70 @@ async def test_create_wechat_export_stores_html(tmp_path) -> None:
         assert "第一段" in html
         assert export.file_bytes == len(payload)
         assert export.files and export.files[0]["index"] == 1
+    await database.dispose()
+
+
+def test_core_xhs_and_wechat_styles_are_registered() -> None:
+    assert set(_CORE_STYLES) == {"xhs-paper", "xhs-ink", "xhs-grid"}
+    styles = available_styles()
+    assert {"xhs-paper", "xhs-ink", "xhs-grid"}.issubset(styles["xhs_cards"])
+    assert "default" in styles["wechat"]
+
+
+class _FakeGateway:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, dict]] = []
+
+    async def acquire_connection_for_session(self, **kwargs) -> str:
+        return "conn_test_1"
+
+    def session_context(self, user_id: str, session_id: str) -> dict:
+        return {"taskId": session_id, "groupTitle": "Test", "collapsed": False}
+
+    async def call_tool(
+        self, *, connection_id: str, name: str, arguments: dict, context: dict
+    ) -> dict:
+        self.calls.append((name, arguments))
+        return {"content": [{"type": "text", "text": "{}"}]}
+
+    async def release_session(self, user_id: str, session_id: str) -> None:
+        return None
+
+
+async def test_open_publication_autofills_cards_and_text(tmp_path) -> None:
+    settings, database, user, asset = await _seed(tmp_path)
+    storage = LocalStorage(settings.media_root)
+    gateway = _FakeGateway()
+    async with database.sessions() as session:
+        asset_row = await session.get(CreationAsset, asset.id)
+        assert asset_row is not None
+        asset_row.tags = ["独立开发", "效率工具"]
+        stored = await storage.put(
+            "test/card-1.png", b"\x89PNG\r\n\x1a\n", content_type="image/png"
+        )
+        card = CreationMedia(
+            user_id=user.id,
+            asset_id=asset.id,
+            kind="card",
+            platform="xiaohongshu",
+            role="rendered",
+            status="ready",
+            mime="image/png",
+            storage_key=stored.key,
+            bytes=stored.size,
+            sha256="a" * 64,
+            meta={"page": 1},
+        )
+        session.add(card)
+        await session.flush()
+
+        pub = await create_publication(session, user, asset_id=asset.id, platform="xiaohongshu")
+        opened = await open_publication(session, gateway, user, pub, storage=storage)
+        await session.commit()
+
+        assert opened.status == "ready"
+        tool_names = [name for name, _ in gateway.calls]
+        assert "browser_navigate" in tool_names
+        assert "browser_set_files" in tool_names
+        assert "browser_inject_script" in tool_names
     await database.dispose()

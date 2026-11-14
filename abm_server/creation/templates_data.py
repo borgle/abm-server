@@ -18,42 +18,31 @@ CATEGORIES = [
 
 TEMPLATES: list[dict[str, Any]] = [
     {
-        "id": "research-competitor",
-        "category": "research",
-        "name": "竞品资料检索",
-        "description": "四个搜索引擎并行检索，保留可引用的公开来源。",
-        "platforms": ["master"],
-        "steps": ["填写关键词", "四个引擎检索", "筛选来源", "加入素材库"],
-        "inputs": ["keywords"],
+        "id": "compose-dual-xhs-wechat",
+        "category": "compose",
+        "name": "长文双生：公众号 ↔ 小红书卡片",
+        "description": (
+            "粘贴一篇 Markdown 长文、复盘或播客逐字稿，"
+            "一键转成小红书 3:4 视觉卡片与公众号内联排版。"
+        ),
+        "platforms": ["xiaohongshu", "wechat"],
+        "steps": ["粘贴长文母稿", "转译小红书笔记", "零成本渲染 3:4 卡片", "填入双平台草稿箱"],
+        "inputs": ["asset"],
         "action": {
-            "kind": "radar",
-            "keywords": ["竞品分析"],
-            "engines": ["bing", "baidu", "duckduckgo", "google"],
-            "depth": "standard",
-        },
-    },
-    {
-        "id": "research-xhs-topic",
-        "category": "research",
-        "name": "小红书选题调研",
-        "description": "用已登录浏览器检索小红书笔记，观察标题与互动结构。",
-        "platforms": ["xiaohongshu"],
-        "steps": ["确认登录状态", "检索笔记", "记录标题与互动", "生成选题"],
-        "inputs": ["keywords"],
-        "action": {
-            "kind": "radar",
-            "keywords": ["小户型收纳"],
-            "engines": ["xiaohongshu"],
-            "depth": "quick",
+            "kind": "asset",
+            "title": "长文拆解：未命名干货",
+            "platform": "xiaohongshu",
         },
     },
     {
         "id": "compose-xhs-rewrite",
         "category": "compose",
-        "name": "小红书选题改写",
-        "description": "把主稿改写成一条小红书笔记，标题控制在 20 字内。",
+        "name": "小红书干货卡片改写",
+        "description": (
+            "把主稿改写成一条小红书图文笔记，标题控制在 20 字内，自动匹配 1080×1440 代码渲染卡片。"
+        ),
         "platforms": ["xiaohongshu"],
-        "steps": ["选择主稿", "生成 3 个标题", "压缩正文", "补 5–10 个标签"],
+        "steps": ["选择或粘贴主稿", "生成 20 字内标题", "拆分为分点短段", "导出 1080×1440 卡片"],
         "inputs": ["asset"],
         "action": {
             "kind": "asset",
@@ -62,26 +51,72 @@ TEMPLATES: list[dict[str, Any]] = [
         },
     },
     {
-        "id": "compose-video-script",
+        "id": "compose-wechat-deep",
         "category": "compose",
-        "name": "长文转视频口播",
-        "description": "把一篇长文压缩成 60–90 秒口播稿，并给分镜建议。",
-        "platforms": ["shipinhao"],
-        "steps": ["提取主稿", "压缩到 2 分钟", "拆分镜头", "录制准备"],
+        "name": "公众号深度长文排版",
+        "description": (
+            "把散乱笔记整理为结构清晰的公众号长文，"
+            "生成带内联 CSS 样式的 HTML，直接粘贴或自动填入后台。"
+        ),
+        "platforms": ["wechat"],
+        "steps": [
+            "输入核心观点与素材",
+            "生成分节小标题长文",
+            "选择公众号排版主题",
+            "填入公众号编辑器",
+        ],
         "inputs": ["asset"],
         "action": {
             "kind": "asset",
-            "title": "视频口播：未命名脚本",
-            "platform": "shipinhao",
+            "title": "公众号长文：未命名专栏",
+            "platform": "wechat",
+        },
+    },
+    {
+        "id": "research-xhs-topic",
+        "category": "research",
+        "name": "小红书选题调研",
+        "description": "用已登录浏览器检索小红书笔记，观察高赞标题与互动结构。",
+        "platforms": ["xiaohongshu"],
+        "steps": ["确认登录状态", "检索对标笔记", "记录标题与互动", "加入素材库生成"],
+        "inputs": ["keywords"],
+        "action": {
+            "kind": "radar",
+            "keywords": ["独立开发"],
+            "engines": ["xiaohongshu"],
+            "depth": "quick",
+        },
+    },
+    {
+        "id": "research-competitor",
+        "category": "research",
+        "name": "深度资料检索",
+        "description": "四个搜索引擎并行检索，保留可引用的公开来源。",
+        "platforms": ["master"],
+        "steps": ["填写关键词", "四个引擎检索", "筛选来源", "加入素材库"],
+        "inputs": ["keywords"],
+        "action": {
+            "kind": "radar",
+            "keywords": ["AI 工作流"],
+            "engines": ["bing", "baidu", "duckduckgo", "google"],
+            "depth": "standard",
         },
     },
     {
         "id": "publish-check",
         "category": "publish",
-        "name": "发布前检查",
-        "description": "按平台检查标题、字数、标签、引用与合规风险。",
-        "platforms": ["xiaohongshu", "wechat", "zhihu", "shipinhao"],
-        "steps": ["选择资产", "平台约束检查", "引用核对", "发布清单"],
+        "name": "小红书 + 公众号半自动填入",
+        "description": (
+            "在本地已登录 Chrome 打开平台发布页，"
+            "自动上传卡片图并填入标题正文，最后一步由你确认点击。"
+        ),
+        "platforms": ["xiaohongshu", "wechat"],
+        "steps": [
+            "选择定稿资产",
+            "渲染小红书卡片/公众号 HTML",
+            "自动填入本地浏览器",
+            "人工确认并点击发布",
+        ],
         "inputs": ["asset"],
         "action": {"kind": "assets"},
     },

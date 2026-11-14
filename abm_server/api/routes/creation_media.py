@@ -65,6 +65,9 @@ async def _export(request: Request, db: AsyncSession, user: User, export_id: str
 
 @router.get("/image-presets")
 async def image_presets(_auth: AuthContext = Depends(get_current_auth)) -> dict:
+    from ...creation.layout import wechat_themes
+    from ...creation.render import xhs_styles
+
     return {
         "ok": True,
         "sizes": media_service.PLATFORM_SIZES,
@@ -73,8 +76,8 @@ async def image_presets(_auth: AuthContext = Depends(get_current_auth)) -> dict:
             for platform, size in media_service.PLATFORM_COVERS.items()
         },
         "styles": {
-            "wechat_html": ["default"],
-            "xhs_cards": ["xhs-paper", "xhs-ink", "xhs-grid"],
+            "wechat_html": list(wechat_themes()),
+            "xhs_cards": list(xhs_styles()),
         },
     }
 

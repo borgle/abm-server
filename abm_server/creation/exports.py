@@ -23,12 +23,21 @@ from ..models import (
 )
 from ..quotas import quota_policy
 from ..storage import ObjectStorage, digest, export_key, media_key
-from .layout import parse_blocks, render_wechat
+from .layout import parse_blocks, render_wechat, wechat_themes
 from .media import storage_used
-from .render import CardDocument, render_cards
+from .render import CardDocument, render_cards, xhs_styles
 
 TARGETS = {"wechat_html", "xhs_cards"}
-STYLES = {"wechat": {"default"}, "xhs_cards": {"default", "xhs-paper", "xhs-ink", "xhs-grid"}}
+
+
+def available_styles() -> dict[str, set[str]]:
+    return {
+        "wechat": set(wechat_themes()),
+        "xhs_cards": {"default", *xhs_styles()},
+    }
+
+
+STYLES = available_styles()
 
 _MEDIA_REF = re.compile(r"/api/v1/creation/media/([0-9a-fA-F-]{36})/file")
 
@@ -108,6 +117,13 @@ async def create_export(
 ) -> CreationExport:
     if target not in TARGETS:
         raise ApiError(422, "ABM_VALIDATION", "Unknown export target.")
+    is_single = (settings.edition or "hosted").strip().lower() == "single"
+    brand_label = "ABM"
+    if not is_single:
+        from abm_cloud.plans import check_theme_access, resolve_brand_label
+
+        check_theme_access(user, target=target, style_id=style_id)
+        brand_label = resolve_brand_label(user, (options or {}).get("brandLabel"))
     version = await _current_version(session, asset)
     config = await load_config(session)
     limits = await quota_policy(settings).limits(session, user, config)
@@ -141,8 +157,10 @@ async def create_export(
     expires_at = utcnow().replace(microsecond=0)
     export.expires_at = expires_at + timedelta(days=max(1, settings.export_retention_days))
 
+    styles_map = available_styles()
     if target == "wechat_html":
-        document, images = render_wechat(asset.title, blocks)
+        wechat_style = style_id if style_id in styles_map["wechat"] else "default"
+        document, images = render_wechat(asset.title, blocks, style_id=wechat_style)
         payload = document.encode("utf-8")
         if limit and used + len(payload) > limit:
             raise ApiError(
@@ -171,7 +189,7 @@ async def create_export(
             data, mime = local
             block.src = f"data:{mime};base64,{base64.b64encode(data).decode('ascii')}"
 
-    style = style_id if style_id in STYLES["xhs_cards"] else "xhs-paper"
+    style = style_id if style_id in styles_map["xhs_cards"] else "xhs-paper"
     document = CardDocument(
         title=asset.title,
         subtitle=str((options or {}).get("subtitle") or ""),
@@ -180,6 +198,7 @@ async def create_export(
         include_cover=bool((options or {}).get("includeCover", True)),
         show_page_number=bool((options or {}).get("showPageNumber", True)),
         cover_image=await _cover_data_uri(session, storage, user.id, asset.id),
+        brand_label=brand_label,
     )
     shots = await render_cards(document, no_sandbox=settings.render_no_sandbox)
     if not shots:

@@ -374,4 +374,203 @@ async def generate_draft(
     )
 
 
-__all__ = ["GenerationResult", "generate_draft", "resolve_model"]
+async def repurpose_draft(
+    session: AsyncSession,
+    settings: Settings,
+    user: User,
+    *,
+    platform: str,
+    content_md: str | None = None,
+    source_asset_id: str | None = None,
+    target_asset_id: str | None = None,
+    project_id: str | None = None,
+    title: str | None = None,
+    brief: dict[str, Any] | None = None,
+) -> GenerationResult:
+    platform = platform if platform in compose.PLATFORM_STYLES else "xiaohongshu"
+    brief = brief or {}
+
+    config = await load_config(session)
+    if not config.get("enabled", True):
+        raise ApiError(
+            409,
+            "ABM_CREATION_DISABLED",
+            "The creation studio is disabled by the administrator.",
+            retryable=False,
+            action="contact_admin",
+        )
+
+    provider, model, fallback_model = await resolve_model(session, config, settings, user)
+    limits = await quota_policy(settings).limits(session, user, config)
+    await _assert_quota(session, user, limits)
+
+    raw_text = (content_md or "").strip()
+    source_title = (title or "").strip()
+    citations: list[dict[str, Any]] = []
+    source_ids: list[str] = []
+
+    if source_asset_id:
+        source_asset = await get_asset(session, user.id, source_asset_id)
+        if not project_id:
+            project_id = source_asset.project_id
+        if not source_title:
+            source_title = source_asset.title
+        if not raw_text and source_asset.current_version_id:
+            src_version = await session.get(CreationAssetVersion, source_asset.current_version_id)
+            if src_version is not None:
+                raw_text = (src_version.content_md or "").strip()
+                citations = list(src_version.citations or [])
+                source_ids = list(src_version.source_ids or [])
+
+    if not raw_text:
+        raise ApiError(
+            422,
+            "ABM_VALIDATION_ERROR",
+            "Provide non-empty content_md or a source_asset_id with saved content.",
+        )
+
+    if target_asset_id:
+        asset = await get_asset(session, user.id, target_asset_id)
+        project_id = asset.project_id
+    elif project_id:
+        project: CreationProject = await get_project(session, user.id, project_id)
+        project_id = project.id
+        asset = None
+    else:
+        asset = None
+
+    material = compose.SourceMaterial(
+        id=source_asset_id or "master-input",
+        title=source_title or "母稿内容",
+        url="abm://master",
+        author=user.display_name,
+        published_at=None,
+        fetched_at=utcnow().isoformat(),
+        excerpt=raw_text[:400],
+        text=raw_text[:12_000],
+    )
+    messages = compose.build_messages(
+        platform=platform,
+        brief=brief,
+        sources=[material],
+        per_source_chars=12_000,
+    )
+    style = compose.platform_style(platform)
+    max_tokens = min(4096, max(600, int(style["target_chars"] * 2)))
+    default_title = source_title or "未命名草稿"
+
+    text, used_model, tokens_in, tokens_out = await _call_model(
+        settings=settings,
+        provider=provider,
+        model=model,
+        fallback_model=fallback_model,
+        messages=messages,
+        max_tokens=max_tokens,
+    )
+    draft = compose.parse_draft(text, platform=platform, fallback_title=default_title)
+
+    if not draft.body.strip():
+        repair_messages = [
+            *messages,
+            {"role": "assistant", "content": text[:6000]},
+            {"role": "user", "content": compose.REPAIR_PROMPT},
+        ]
+        repair_text, used_model, repair_in, repair_out = await _call_model(
+            settings=settings,
+            provider=provider,
+            model=model,
+            fallback_model=fallback_model,
+            messages=repair_messages,
+            max_tokens=max_tokens,
+        )
+        tokens_in += repair_in
+        tokens_out += repair_out
+        draft = compose.parse_draft(
+            repair_text,
+            platform=platform,
+            fallback_title=default_title,
+        )
+
+    if not draft.body.strip():
+        raise ApiError(
+            502,
+            "ABM_CREATION_BAD_DRAFT",
+            "The model did not return a parsable draft. Retry or switch model.",
+            retryable=True,
+            action="retry",
+        )
+
+    if asset is None:
+        asset = await create_asset(
+            session,
+            user,
+            title=(title or draft.title or default_title)[:200],
+            kind=str(style.get("kind") or "article"),
+            project_id=project_id,
+            platform=platform,
+            content_md=draft.body,
+            outline=draft.outline,
+            brief=brief,
+            citations=citations,
+            source_ids=source_ids,
+            created_by="system",
+            model_source="builtin",
+            model=used_model,
+            prompt_version=compose.PROMPT_VERSION,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+        )
+        version = await session.get(CreationAssetVersion, asset.current_version_id)
+        assert version is not None
+    else:
+        version = await create_version(
+            session,
+            user.id,
+            asset.id,
+            content_md=draft.body,
+            title=draft.title if draft.title and draft.title != asset.title else None,
+            outline=draft.outline,
+            brief=brief,
+            citations=citations,
+            source_ids=source_ids,
+            created_by="system",
+            model_source="builtin",
+            model=used_model,
+            prompt_version=compose.PROMPT_VERSION,
+            tokens_in=tokens_in,
+            tokens_out=tokens_out,
+        )
+        asset.master_platform = platform
+        asset.updated_at = utcnow()
+    if draft.tags:
+        asset.tags = draft.tags[:10]
+        asset.updated_at = utcnow()
+    record_audit(
+        session,
+        event_type="ABM_CREATION_ASSET_GENERATED",
+        actor_user_id=user.id,
+        subject_user_id=user.id,
+        metadata={
+            "assetId": asset.id,
+            "versionId": version.id,
+            "platform": platform,
+            "model": used_model,
+            "providerId": provider.get("id"),
+            "sourceAssetId": source_asset_id,
+            "tokensIn": tokens_in,
+            "tokensOut": tokens_out,
+        },
+    )
+    return GenerationResult(
+        asset=asset,
+        version=version,
+        draft=draft,
+        citations=citations,
+        model=used_model,
+        model_source="builtin",
+        tokens_in=tokens_in,
+        tokens_out=tokens_out,
+    )
+
+
+__all__ = ["GenerationResult", "generate_draft", "repurpose_draft", "resolve_model"]

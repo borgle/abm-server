@@ -8,6 +8,9 @@ from ..tools.browser import BROWSER_TOOLS
 
 _STATUS_VALUES = ["pending", "active", "rejected", "disabled"]
 _PLAN_VALUES = ["free", "pro"]
+_CREATION_PLATFORMS = ["master", "xiaohongshu", "wechat", "zhihu", "shipinhao"]
+_PUBLISH_PLATFORMS = ["xiaohongshu", "wechat", "zhihu", "shipinhao"]
+_EXPORT_TARGETS = ["wechat_html", "xhs_cards"]
 
 
 def _tool(
@@ -137,11 +140,158 @@ ADMIN_TOOLS: tuple[types.Tool, ...] = (
     ),
 )
 
+CREATION_TOOLS: tuple[types.Tool, ...] = (
+    _tool(
+        "creation_list_assets",
+        "List creation studio assets for the current account, "
+        "optionally filtered by project or status.",
+        {
+            "projectId": {"type": "string", "description": "Optional project ID filter."},
+            "status": {
+                "type": "string",
+                "enum": ["draft", "review", "approved", "published"],
+                "description": "Optional asset status filter.",
+            },
+            "limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20},
+        },
+    ),
+    _tool(
+        "creation_save_asset",
+        "Create a new creation studio asset or save a new Markdown version to an existing asset.",
+        {
+            "assetId": {
+                "type": "string",
+                "description": (
+                    "Existing asset ID to append a version to. Omit to create a new asset."
+                ),
+            },
+            "title": {"type": "string", "minLength": 1, "maxLength": 200},
+            "contentMd": {
+                "type": "string",
+                "description": "Markdown body content.",
+            },
+            "platform": {
+                "type": "string",
+                "enum": _CREATION_PLATFORMS,
+                "default": "master",
+            },
+            "projectId": {"type": "string", "description": "Optional project ID."},
+            "tags": {
+                "type": "array",
+                "items": {"type": "string"},
+                "description": "Optional tags or hashtags.",
+            },
+        },
+        ["title", "contentMd"],
+    ),
+    _tool(
+        "creation_repurpose",
+        "Repurpose a long-form Markdown draft or an existing asset into a platform-specific "
+        "draft (such as Xiaohongshu note or WeChat article) using the configured model.",
+        {
+            "platform": {
+                "type": "string",
+                "enum": _CREATION_PLATFORMS,
+                "default": "xiaohongshu",
+                "description": "Target platform style.",
+            },
+            "contentMd": {
+                "type": "string",
+                "description": (
+                    "Source Markdown text to repurpose. Required when sourceAssetId is omitted."
+                ),
+            },
+            "sourceAssetId": {
+                "type": "string",
+                "description": "Existing asset ID to read source Markdown from.",
+            },
+            "targetAssetId": {
+                "type": "string",
+                "description": "Optional target asset ID to overwrite as a new version.",
+            },
+            "projectId": {"type": "string", "description": "Optional project ID."},
+            "title": {"type": "string", "maxLength": 200, "description": "Optional title hint."},
+            "instruction": {
+                "type": "string",
+                "maxLength": 400,
+                "description": "Optional extra writing or tone instructions.",
+            },
+        },
+        ["platform"],
+    ),
+    _tool(
+        "creation_render_export",
+        "Render an asset into a platform layout export: inline-styled WeChat HTML or "
+        "1080x1440 Xiaohongshu visual cards (zero AI image cost).",
+        {
+            "assetId": {"type": "string", "minLength": 1},
+            "target": {
+                "type": "string",
+                "enum": _EXPORT_TARGETS,
+                "description": "Export format: wechat_html or xhs_cards.",
+            },
+            "styleId": {
+                "type": "string",
+                "default": "xhs-paper",
+                "description": (
+                    "Visual theme ID (e.g. xhs-paper, xhs-ink, xhs-grid, default, "
+                    "or hosted Pro themes)."
+                ),
+            },
+            "subtitle": {
+                "type": "string",
+                "maxLength": 120,
+                "description": "Optional cover subtitle for Xiaohongshu cards.",
+            },
+            "brandLabel": {
+                "type": "string",
+                "maxLength": 32,
+                "description": (
+                    "Optional custom brand pill label (requires hosted Pro plan; "
+                    "pass empty string to hide)."
+                ),
+            },
+            "includeCover": {"type": "boolean", "default": True},
+            "showPageNumber": {"type": "boolean", "default": True},
+        },
+        ["assetId", "target"],
+    ),
+    _tool(
+        "creation_open_publish",
+        "Create an assistive publishing task for an asset, open the platform editor in the "
+        "user's connected Chrome, and auto-fill title, body, tags, and rendered cards without "
+        "clicking the final publish button.",
+        {
+            "assetId": {"type": "string", "minLength": 1},
+            "platform": {
+                "type": "string",
+                "enum": _PUBLISH_PLATFORMS,
+                "description": "Target publishing platform.",
+            },
+            "renderCardsFirst": {
+                "type": "boolean",
+                "default": True,
+                "description": (
+                    "When publishing to xiaohongshu, automatically render visual cards "
+                    "first if none exist."
+                ),
+            },
+            "styleId": {
+                "type": "string",
+                "default": "xhs-paper",
+                "description": "Card style ID to use when rendering cards automatically.",
+            },
+        },
+        ["assetId", "platform"],
+    ),
+)
+
 PUBLIC_TOOLS: tuple[types.Tool, ...] = (ACCOUNT_TOOLS[0],)
-AUTHENTICATED_TOOLS: tuple[types.Tool, ...] = BROWSER_TOOLS + ACCOUNT_TOOLS
+AUTHENTICATED_TOOLS: tuple[types.Tool, ...] = BROWSER_TOOLS + CREATION_TOOLS + ACCOUNT_TOOLS
 ALL_TOOLS: tuple[types.Tool, ...] = AUTHENTICATED_TOOLS + ADMIN_TOOLS
 
 PUBLIC_TOOL_BY_NAME = {tool.name: tool for tool in PUBLIC_TOOLS}
+CREATION_TOOL_BY_NAME = {tool.name: tool for tool in CREATION_TOOLS}
 AUTHENTICATED_TOOL_BY_NAME = {tool.name: tool for tool in AUTHENTICATED_TOOLS}
 ADMIN_TOOL_BY_NAME = {tool.name: tool for tool in ADMIN_TOOLS}
 TOOL_BY_NAME = {tool.name: tool for tool in ALL_TOOLS}

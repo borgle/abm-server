@@ -15,7 +15,7 @@ from typing import Any
 from ..errors import ApiError
 from .layout import Block
 
-_STYLES: dict[str, dict[str, str]] = {
+_CORE_STYLES: dict[str, dict[str, str]] = {
     "xhs-paper": {
         "bg": "#f7f6f0",
         "ink": "#10110f",
@@ -42,6 +42,17 @@ _STYLES: dict[str, dict[str, str]] = {
     },
 }
 
+
+def xhs_styles() -> dict[str, dict[str, str]]:
+    styles = dict(_CORE_STYLES)
+    try:
+        from abm_cloud.plans import PRO_XHS_STYLES
+    except ImportError:
+        return styles
+    return {**styles, **PRO_XHS_STYLES}
+
+
+_STYLES = xhs_styles()
 _ALLOWED_STYLES = set(_STYLES)
 
 _SEMAPHORE: asyncio.Semaphore | None = None
@@ -63,6 +74,7 @@ class CardDocument:
     include_cover: bool = True
     show_page_number: bool = True
     cover_image: str = ""
+    brand_label: str = "ABM"
 
 
 def _block_json(block: Block) -> dict[str, Any]:
@@ -80,7 +92,8 @@ def _block_json(block: Block) -> dict[str, Any]:
 
 
 def _card_html(document: CardDocument) -> str:
-    theme = _STYLES.get(document.style_id, _STYLES["xhs-paper"])
+    styles = xhs_styles()
+    theme = styles.get(document.style_id, styles["xhs-paper"])
     payload = {
         "title": document.title,
         "subtitle": document.subtitle,
@@ -90,6 +103,7 @@ def _card_html(document: CardDocument) -> str:
         "includeCover": document.include_cover,
         "showPageNumber": document.show_page_number,
         "coverImage": document.cover_image,
+        "brandLabel": document.brand_label,
     }
     import json
 
@@ -226,13 +240,16 @@ function renderBlock(block) {{
 }}
 function makeCard(isCover) {{
   const card = el('section', '', 'card' + (isCover ? ' cover' : ''));
-  if (doc.theme.bg === '#10110f') card.classList.add('dark');
+  if (doc.theme.bg === '#10110f' || doc.theme.bg === '#0b1120') card.classList.add('dark');
   if (doc.styleId === 'xhs-grid') card.classList.add('grid-bg');
   card.setAttribute('style', styleVars());
-  const brand = el('div', '', 'brand');
-  brand.appendChild(el('span', 'ABM', 'pill'));
-  brand.appendChild(el('span', isCover ? 'a browser mcp' : '创作台'));
-  card.appendChild(brand);
+  if (doc.brandLabel) {{
+    const brand = el('div', '', 'brand');
+    const sub = isCover ? (doc.brandLabel === 'ABM' ? 'a browser mcp' : '') : '创作台';
+    brand.appendChild(el('span', doc.brandLabel, 'pill'));
+    brand.appendChild(el('span', sub));
+    card.appendChild(brand);
+  }}
   return card;
 }}
 const cards = [];
@@ -309,7 +326,7 @@ window.__ABM_CARDS_READY__ = true;
 
 
 async def render_cards(document: CardDocument, *, no_sandbox: bool = False) -> list[bytes]:
-    if document.style_id not in _ALLOWED_STYLES:
+    if document.style_id not in xhs_styles():
         document.style_id = "xhs-paper"
     try:
         from playwright.async_api import async_playwright

@@ -121,7 +121,8 @@ function renderAiInfo() {
 async function regenerate() {
   if (!asset) return;
   const sourceIds = latestVersion?.sourceIds || [];
-  if (!sourceIds.length) {
+  const currentBody = $("creationBody").value.trim();
+  if (!sourceIds.length && !currentBody) {
     toast(t("workspace.regenerateNoSources"), true);
     return;
   }
@@ -130,14 +131,27 @@ async function regenerate() {
   button.disabled = true;
   button.textContent = t("workspace.generating");
   try {
-    await request(`/api/v1/creation/assets/${asset.id}/generate`, {
-      method: "POST",
-      body: JSON.stringify({
-        platform: $("creationPlatform").value,
-        source_ids: sourceIds,
-        brief: instruction ? { instruction } : {},
-      }),
-    });
+    if (sourceIds.length) {
+      await request(`/api/v1/creation/assets/${asset.id}/generate`, {
+        method: "POST",
+        body: JSON.stringify({
+          platform: $("creationPlatform").value,
+          source_ids: sourceIds,
+          brief: instruction ? { instruction } : {},
+        }),
+      });
+    } else {
+      await request("/api/v1/creation/repurpose", {
+        method: "POST",
+        body: JSON.stringify({
+          platform: $("creationPlatform").value,
+          content_md: currentBody,
+          target_asset_id: asset.id,
+          title: $("creationAssetTitle").value.trim() || asset.title,
+          brief: instruction ? { instruction } : {},
+        }),
+      });
+    }
     toast(t("workspace.generateDone"));
     await load();
   } catch (error) {
@@ -145,6 +159,89 @@ async function regenerate() {
   } finally {
     button.disabled = false;
     button.textContent = t("workspace.regenerate");
+  }
+}
+
+async function repurposeTo(platform, buttonId, labelKey) {
+  if (!asset) return;
+  const currentBody = $("creationBody").value.trim();
+  if (!currentBody) {
+    toast(t("workspace.previewEmpty"), true);
+    return;
+  }
+  const button = $(buttonId);
+  const instruction = $("creationGenerateInstruction").value.trim();
+  if (button) {
+    button.disabled = true;
+    button.textContent = t("workspace.generating");
+  }
+  try {
+    const result = await request("/api/v1/creation/repurpose", {
+      method: "POST",
+      body: JSON.stringify({
+        platform,
+        content_md: currentBody,
+        source_asset_id: asset.id,
+        project_id: asset.projectId || null,
+        title: $("creationAssetTitle").value.trim() || asset.title,
+        brief: instruction ? { instruction } : {},
+      }),
+    });
+    toast(t("workspace.generateDone"));
+    if (result?.asset?.id) {
+      window.location.assign(`/creation/studio?asset=${encodeURIComponent(result.asset.id)}`);
+    }
+  } catch (error) {
+    toast(error.message || t("workspace.actionFailed"), true);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = t(labelKey);
+    }
+  }
+}
+
+async function quickPublish(platform, buttonId, labelKey) {
+  if (!asset) return;
+  const button = $(buttonId);
+  if (button) {
+    button.disabled = true;
+    button.textContent = t("workspace.exportRunning");
+  }
+  try {
+    await save();
+    if (platform === "xiaohongshu") {
+      const hasCards = mediaItems.some((item) => item.kind === "card" && item.status === "ready");
+      if (!hasCards) {
+        await request(`/api/v1/creation/assets/${asset.id}/exports`, {
+          method: "POST",
+          body: JSON.stringify({
+            target: "xhs_cards",
+            style_id: "xhs-paper",
+            options: { includeCover: true, showPageNumber: true },
+          }),
+        });
+      }
+    }
+    const created = await request("/api/v1/creation/publish/tasks", {
+      method: "POST",
+      body: JSON.stringify({ asset_id: asset.id, platform }),
+    });
+    const opened = await request(`/api/v1/creation/publish/tasks/${created.task.id}/open`, {
+      method: "POST",
+    });
+    if (opened.task?.status === "ready") {
+      toast(t("workspace.editorOpened"));
+    } else {
+      toast(opened.task?.errorMessage || t("workspace.publishCreated"), true);
+    }
+  } catch (error) {
+    toast(error.message || t("workspace.actionFailed"), true);
+  } finally {
+    if (button) {
+      button.disabled = false;
+      button.textContent = t(labelKey);
+    }
   }
 }
 
@@ -362,9 +459,25 @@ function exportResultHtml(item) {
   </div>`;
 }
 
-function exportDialog() {
+async function exportDialog() {
   if (!asset) return;
   let target = "wechat_html";
+  let presets = {
+    wechat_html: ["default"],
+    xhs_cards: ["xhs-paper", "xhs-ink", "xhs-grid"],
+  };
+  try {
+    const res = await request("/api/v1/creation/image-presets");
+    if (res?.styles) presets = res.styles;
+  } catch {
+    /* fallback to core styles */
+  }
+  const wechatOptions = (presets.wechat_html || ["default"])
+    .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
+    .join("");
+  const xhsOptions = (presets.xhs_cards || ["xhs-paper", "xhs-ink", "xhs-grid"])
+    .map((id) => `<option value="${escapeHtml(id)}">${escapeHtml(id)}</option>`)
+    .join("");
   const modal = openModal(
     `<div class="ws-modal-content">
       <h2>${escapeHtml(t("workspace.exportTitle"))}</h2>
@@ -372,13 +485,14 @@ function exportDialog() {
         <button class="ws-seg-btn" type="button" role="tab" data-export-target="wechat_html" aria-selected="true">${escapeHtml(t("workspace.exportWechat"))}</button>
         <button class="ws-seg-btn" type="button" role="tab" data-export-target="xhs_cards" aria-selected="false">${escapeHtml(t("workspace.exportXhs"))}</button>
       </div>
+      <div class="ws-export-wechat">
+        <label class="ws-field"><span>${escapeHtml(t("workspace.exportStyle"))}</span>
+          <select class="ws-select" id="exportWechatStyle">${wechatOptions}</select>
+        </label>
+      </div>
       <div class="ws-export-xhs" hidden>
         <label class="ws-field"><span>${escapeHtml(t("workspace.exportStyle"))}</span>
-          <select class="ws-select" id="exportStyle">
-            <option value="xhs-paper">Paper</option>
-            <option value="xhs-ink">Ink</option>
-            <option value="xhs-grid">Grid</option>
-          </select>
+          <select class="ws-select" id="exportStyle">${xhsOptions}</select>
         </label>
         <label class="ws-check-line"><input type="checkbox" id="exportCover" checked /> ${escapeHtml(t("workspace.exportIncludeCover"))}</label>
         <label class="ws-check-line"><input type="checkbox" id="exportPage" checked /> ${escapeHtml(t("workspace.exportShowPage"))}</label>
@@ -392,6 +506,7 @@ function exportDialog() {
     t("workspace.exportTitle"),
   );
 
+  const wechatBox = modal.querySelector(".ws-export-wechat");
   const xhsBox = modal.querySelector(".ws-export-xhs");
   const output = modal.querySelector(".ws-export-output");
   const runButton = modal.querySelector('[data-export-action="run"]');
@@ -402,6 +517,7 @@ function exportDialog() {
       modal.querySelectorAll("[data-export-target]").forEach((item) => {
         item.setAttribute("aria-selected", String(item === button));
       });
+      if (wechatBox) wechatBox.hidden = target !== "wechat_html";
       xhsBox.hidden = target !== "xhs_cards";
       output.innerHTML = "";
     });
@@ -438,7 +554,10 @@ function exportDialog() {
       try {
         const payload = {
           target,
-          style_id: target === "xhs_cards" ? modal.querySelector("#exportStyle").value : "default",
+          style_id:
+            target === "xhs_cards"
+              ? modal.querySelector("#exportStyle").value
+              : modal.querySelector("#exportWechatStyle")?.value || "default",
           options:
             target === "xhs_cards"
               ? {
@@ -467,6 +586,18 @@ function exportDialog() {
 $("creationSaveVersion").addEventListener("click", save);
 $("creationDeleteAsset").addEventListener("click", removeAsset);
 $("creationRegenerate").addEventListener("click", regenerate);
+$("creationRepurposeXhs")?.addEventListener("click", () =>
+  repurposeTo("xiaohongshu", "creationRepurposeXhs", "workspace.repurposeXhs"),
+);
+$("creationRepurposeWechat")?.addEventListener("click", () =>
+  repurposeTo("wechat", "creationRepurposeWechat", "workspace.repurposeWechat"),
+);
+$("creationQuickPublishXhs")?.addEventListener("click", () =>
+  quickPublish("xiaohongshu", "creationQuickPublishXhs", "workspace.quickPublishXhs"),
+);
+$("creationQuickPublishWechat")?.addEventListener("click", () =>
+  quickPublish("wechat", "creationQuickPublishWechat", "workspace.quickPublishWechat"),
+);
 $("creationBodyEditTab").addEventListener("click", () => setBodyView("edit"));
 $("creationBodyPreviewTab").addEventListener("click", () => setBodyView("preview"));
 $("creationMediaGenerate").addEventListener("click", generateMedia);

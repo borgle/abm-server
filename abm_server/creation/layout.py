@@ -39,6 +39,18 @@ _INLINE_STYLES = {
     "figcaption": "font-size:13px;color:#7a7d71;margin:6px 0 18px;text-align:center;",
 }
 
+
+def wechat_themes() -> dict[str, dict[str, str]]:
+    themes: dict[str, dict[str, str]] = {"default": _INLINE_STYLES}
+    try:
+        from abm_cloud.plans import PRO_WECHAT_THEMES
+    except ImportError:
+        return themes
+    return {**themes, **PRO_WECHAT_THEMES}
+
+
+WECHAT_THEMES = wechat_themes()
+
 _IMG_TAG = re.compile(r"<img\b[^>]*>", re.IGNORECASE)
 _IMG_ATTR = re.compile(r'(src|alt)="([^"]*)"', re.IGNORECASE)
 _LINK_TAG = re.compile(r'<a\b[^>]*href="([^"]*)"[^>]*>(.*?)</a>', re.IGNORECASE | re.DOTALL)
@@ -240,27 +252,27 @@ def _rewrite_html(
     return fragment
 
 
-def _style_table(fragment: str) -> str:
-    fragment = re.sub(r"<table>", f'<table style="{_INLINE_STYLES["table"]}">', fragment)
-    fragment = re.sub(r"<th>", f'<th style="{_INLINE_STYLES["th"]}">', fragment)
-    fragment = re.sub(r"<td>", f'<td style="{_INLINE_STYLES["td"]}">', fragment)
+def _style_table(fragment: str, styles: dict[str, str] = _INLINE_STYLES) -> str:
+    fragment = re.sub(r"<table>", f'<table style="{styles["table"]}">', fragment)
+    fragment = re.sub(r"<th>", f'<th style="{styles["th"]}">', fragment)
+    fragment = re.sub(r"<td>", f'<td style="{styles["td"]}">', fragment)
     return fragment
 
 
-def _block_html(block: Block) -> str:
+def _block_html(block: Block, styles: dict[str, str] = _INLINE_STYLES) -> str:
     if block.type == "heading":
         tag = f"h{min(max(block.level, 2), 3)}"
-        style = _INLINE_STYLES.get(tag, _INLINE_STYLES["h2"])
+        style = styles.get(tag, styles["h2"])
         return f'<{tag} style="{style}">{block.html}</{tag}>'
     if block.type == "paragraph":
-        return f'<p style="{_INLINE_STYLES["p"]}">{block.html}</p>'
+        return f'<p style="{styles["p"]}">{block.html}</p>'
     if block.type == "list_item":
         content = block.html.strip()
         if content.startswith("<p>") and content.endswith("</p>") and content.count("<p>") == 1:
             content = content[3:-4]
-        content = content.replace("<p>", f'<p style="{_INLINE_STYLES["p"]}">')
-        content = content.replace("<ul>", f'<ul style="{_INLINE_STYLES["ul"]}">')
-        content = content.replace("<ol>", f'<ol style="{_INLINE_STYLES["ol"]}">')
+        content = content.replace("<p>", f'<p style="{styles["p"]}">')
+        content = content.replace("<ul>", f'<ul style="{styles["ul"]}">')
+        content = content.replace("<ol>", f'<ol style="{styles["ol"]}">')
         marker = f"{block.index}. " if block.ordered else "• "
         return (
             f'<div style="display:flex;gap:8px;font-size:16px;line-height:1.85;'
@@ -268,16 +280,16 @@ def _block_html(block: Block) -> str:
             f'<div style="flex:1;min-width:0;">{content}</div></div>'
         )
     if block.type == "quote":
-        return f'<blockquote style="{_INLINE_STYLES["blockquote"]}">{block.html}</blockquote>'
+        return f'<blockquote style="{styles["blockquote"]}">{block.html}</blockquote>'
     if block.type == "code":
         return (
-            f'<pre style="{_INLINE_STYLES["pre"]}"><code style="{_INLINE_STYLES["code"]}">'
+            f'<pre style="{styles["pre"]}"><code style="{styles["code"]}">'
             f"{html_module.escape(block.text)}</code></pre>"
         )
     if block.type == "hr":
         return '<hr style="border:0;border-top:1px solid #d9dbd0;margin:24px 0;" />'
     if block.type == "table":
-        return _style_table(block.html)
+        return _style_table(block.html, styles)
     if block.type == "image":
         return (
             f'<img src="{html_module.escape(block.src)}" '
@@ -286,14 +298,20 @@ def _block_html(block: Block) -> str:
     return ""
 
 
-def render_wechat(title: str, blocks: list[Block]) -> tuple[str, list[dict[str, str]]]:
+def render_wechat(
+    title: str,
+    blocks: list[Block],
+    *,
+    style_id: str = "default",
+) -> tuple[str, list[dict[str, str]]]:
+    styles = wechat_themes().get(style_id, _INLINE_STYLES)
     images: list[dict[str, str]] = []
     body_parts = [
         f'<h1 style="font-size:24px;line-height:1.45;font-weight:800;margin:0 0 20px;'
         f'color:#10110f;">{html_module.escape(title)}</h1>'
     ]
     for block in blocks:
-        fragment = _block_html(block)
+        fragment = _block_html(block, styles)
         body_parts.append(_rewrite_html(fragment, images))
     body = "\n".join(part for part in body_parts if part)
     document = (

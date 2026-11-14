@@ -34,7 +34,7 @@ from ...creation import (
 )
 from ...creation import media as media_service
 from ...creation import publish as publish_service
-from ...creation.generation import generate_draft
+from ...creation.generation import generate_draft, repurpose_draft
 from ...creation.research import adapters as research_adapters
 from ...creation.research import service as research_service
 from ...creation.research.runner import TERMINAL_STATUSES
@@ -52,6 +52,7 @@ from ...schemas import (
     CreationProjectPatch,
     CreationPublicationCreate,
     CreationPublicationPublish,
+    CreationRepurposeRequest,
     CreationResearchJobCreate,
     CreationResearchResume,
     CreationVersionCreate,
@@ -311,6 +312,29 @@ async def generate_asset_version(
         source_ids=payload.source_ids,
         asset_id=asset_id,
         title=payload.title,
+    )
+    await db.commit()
+    return _generation_payload(result)
+
+
+@router.post("/repurpose", status_code=201)
+async def repurpose_asset_route(
+    payload: CreationRepurposeRequest,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    result = await repurpose_draft(
+        db,
+        request.app.state.settings,
+        auth.user,
+        platform=payload.platform,
+        content_md=payload.content_md,
+        source_asset_id=payload.source_asset_id,
+        target_asset_id=payload.target_asset_id,
+        project_id=payload.project_id,
+        title=payload.title,
+        brief=payload.brief,
     )
     await db.commit()
     return _generation_payload(result)
@@ -721,7 +745,11 @@ async def open_publish_task(
 ) -> dict:
     item = await publish_service.get_publication(db, auth.user.id, task_id)
     item = await publish_service.open_publication(
-        db, request.app.state.extension_gateway, auth.user, item
+        db,
+        request.app.state.extension_gateway,
+        auth.user,
+        item,
+        storage=getattr(request.app.state, "storage", None),
     )
     await db.commit()
     return {"ok": True, "task": publish_service.publication_dict(item)}

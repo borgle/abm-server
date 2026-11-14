@@ -238,6 +238,16 @@ class CreationGenerateRequest(BaseModel):
     brief: dict = Field(default_factory=dict)
 
 
+class CreationRepurposeRequest(BaseModel):
+    platform: str = Field(default="xiaohongshu", max_length=32)
+    content_md: str | None = Field(default=None, max_length=500_000)
+    source_asset_id: str | None = None
+    target_asset_id: str | None = None
+    project_id: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+    brief: dict = Field(default_factory=dict)
+
+
 class CreationMediaGenerateRequest(BaseModel):
     kind: str = Field(default="cover", max_length=16)
     platform: str = Field(default="master", max_length=32)

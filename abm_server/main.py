@@ -75,6 +75,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         # bypass that rule, so it is disabled at startup.
         app_settings.social_login_enabled = False
     app_database = database or Database(app_settings)
+    storage = build_storage(app_settings)
     extension_gateway = ExtensionGateway(app_database, app_settings)
     video_service = VideoService(extension_gateway, app_settings)
     research_runner = ResearchRunner(app_database, extension_gateway, app_settings)
@@ -89,6 +90,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         usage=usage_service,
         email=email_service,
         notifications=notification_service,
+        storage=storage,
     )
 
     @asynccontextmanager
@@ -131,7 +133,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.settings = app_settings
     app.state.database = app_database
     app.state.edition = edition
-    app.state.storage = build_storage(app_settings)
+    app.state.storage = storage
     app.state.extension_gateway = extension_gateway
     app.state.video_service = video_service
     app.state.research_runner = research_runner

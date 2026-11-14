@@ -56,7 +56,7 @@
 
 - **安全 Markdown 解析（`creation/layout.py`）**：使用 `markdown-it-py` 将正文解析为结构化块（标题、段落、列表、引用、代码块、表格、图片），禁用原始 HTML 标签以防止 XSS。
 - **微信公众号导出（`wechat_html`）**：
-  - 生成全部采用内联 `style="..."` 的纯净 HTML（不含 `<style>` 或外部 class），可直接粘贴至公众号后台。
+  - 开源核心内置 `default` 主题，生成全部采用内联 `style="..."` 的纯净 HTML（不含 `<style>` 或外部 class），可直接粘贴或自动注入至公众号后台。
   - 外链自动转换为文末脚注引用，配图打包为 `image-01` 等序号文件随 ZIP 一起下载。
 - **小红书卡片导出（`xhs_cards`）**：
-  - 支持多种视觉主题（如 `xhs-paper` 等），自动分页并使用 Playwright Chromium 渲染为 `1080 × 1440` PNG 卡片集。
+  - 开源核心内置 3 套零 AI 生图成本的 HTML/CSS 视觉主题（`xhs-paper`、`xhs-ink`、`xhs-grid`），自动分页并使用 Playwright Chromium 渲染为 `1080 × 1440` PNG 卡片集。

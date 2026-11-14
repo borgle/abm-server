@@ -42,12 +42,25 @@ from ..auth.scopes import ACCOUNT_READ, ACCOUNT_WRITE, BROWSER
 from ..auth.security import hash_password, verify_password
 from ..concurrency import KeyedLockPool, SlidingWindowLimiter
 from ..config import Settings
+from ..creation import (
+    count_assets,
+    create_asset,
+    create_version,
+    get_asset,
+    list_assets,
+    public_asset,
+    public_version,
+)
+from ..creation import exports as export_service
+from ..creation import publish as publish_service
+from ..creation.generation import repurpose_draft
 from ..database import Database
 from ..email import EmailService
 from ..errors import ApiError, error_body
 from ..extension_gateway import ExtensionGateway, GatewayCallError, SessionError
 from ..models import (
     ApiKey,
+    CreationMedia,
     User,
     UserRole,
     UserStatus,
@@ -60,6 +73,7 @@ from ..schemas import (
     RegisterRequest,
     UserResponse,
 )
+from ..storage import ObjectStorage, build_storage
 from ..tiers import tier_for
 from ..usage import UsageService
 from ..video import VideoError, VideoService
@@ -68,6 +82,7 @@ from .tools import (
     ADMIN_TOOL_BY_NAME,
     ADMIN_TOOLS,
     AUTHENTICATED_TOOLS,
+    CREATION_TOOL_BY_NAME,
     PUBLIC_TOOL_BY_NAME,
     PUBLIC_TOOLS,
     TOOL_BY_NAME,
@@ -414,6 +429,7 @@ class McpService:
         usage: UsageService,
         email: EmailService,
         notifications: NotificationService,
+        storage: ObjectStorage | None = None,
     ):
         self.database = database
         self.gateway = gateway
@@ -422,6 +438,7 @@ class McpService:
         self.usage = usage
         self.email = email
         self.notifications = notifications
+        self.storage = storage or build_storage(settings)
         self.oauth = OAuthService(database, settings)
         self.key_locks = KeyedLockPool()
         self.registration_limiter = SlidingWindowLimiter()
@@ -592,6 +609,14 @@ class McpService:
             }:
                 self._require_scope(auth, ACCOUNT_WRITE)
                 return await self._call_account_tool(name, args, auth)
+            if name in CREATION_TOOL_BY_NAME:
+                if name == "creation_list_assets":
+                    self._require_scope(auth, ACCOUNT_READ)
+                elif name == "creation_open_publish":
+                    self._require_scope(auth, BROWSER)
+                else:
+                    self._require_scope(auth, ACCOUNT_WRITE)
+                return await self._call_creation_tool(name, args, auth)
             self._require_scope(auth, BROWSER)
             return await self._call_browser_tool(name, args, auth, ctx)
         except ApiError as exc:
@@ -867,6 +892,209 @@ class McpService:
                 "Administrator tools are not available on this server.",
             ) from exc
         return await call_admin_tool(self, name, args, auth)
+
+    async def _call_creation_tool(
+        self,
+        name: str,
+        args: dict[str, Any],
+        auth: RuntimeAuth,
+    ) -> types.CallToolResult:
+        if name == "creation_list_assets":
+            project_id = args.get("projectId")
+            status = args.get("status")
+            limit = int(args.get("limit") or 20)
+            limit = min(max(1, limit), 100)
+            async with self.database.sessions() as db:
+                rows = await list_assets(
+                    db,
+                    auth.user.id,
+                    project_id=str(project_id) if project_id else None,
+                    status=str(status) if status else None,
+                    limit=limit,
+                )
+                total = await count_assets(
+                    db,
+                    auth.user.id,
+                    project_id=str(project_id) if project_id else None,
+                    status=str(status) if status else None,
+                )
+            return _json_result(
+                {
+                    "items": [public_asset(row) for row in rows],
+                    "total": total,
+                }
+            )
+
+        if name == "creation_save_asset":
+            title = str(args.get("title") or "").strip()
+            content_md = str(args.get("contentMd") or "")
+            platform = str(args.get("platform") or "master")
+            asset_id = args.get("assetId")
+            project_id = args.get("projectId")
+            tags = args.get("tags")
+            if not title:
+                raise ValueError("title must be a non-empty string.")
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                if asset_id:
+                    version = await create_version(
+                        db,
+                        user.id,
+                        str(asset_id),
+                        content_md=content_md,
+                        title=title,
+                    )
+                    asset = await get_asset(db, user.id, str(asset_id))
+                    asset.master_platform = platform[:32] or "master"
+                    if isinstance(tags, list):
+                        asset.tags = [str(item)[:40] for item in tags if item][:10]
+                else:
+                    asset = await create_asset(
+                        db,
+                        user,
+                        title=title,
+                        platform=platform,
+                        project_id=str(project_id) if project_id else None,
+                        content_md=content_md,
+                    )
+                    if isinstance(tags, list):
+                        asset.tags = [str(item)[:40] for item in tags if item][:10]
+                    version = None
+                await db.commit()
+            return _json_result(
+                {
+                    "asset": public_asset(asset),
+                    "version": public_version(version) if version is not None else None,
+                }
+            )
+
+        if name == "creation_repurpose":
+            platform = str(args.get("platform") or "xiaohongshu")
+            content_md = args.get("contentMd")
+            source_asset_id = args.get("sourceAssetId")
+            target_asset_id = args.get("targetAssetId")
+            project_id = args.get("projectId")
+            title = args.get("title")
+            instruction = args.get("instruction")
+            brief = {"instruction": str(instruction)} if instruction else {}
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                result = await repurpose_draft(
+                    db,
+                    self.settings,
+                    user,
+                    platform=platform,
+                    content_md=str(content_md) if content_md is not None else None,
+                    source_asset_id=str(source_asset_id) if source_asset_id else None,
+                    target_asset_id=str(target_asset_id) if target_asset_id else None,
+                    project_id=str(project_id) if project_id else None,
+                    title=str(title) if title else None,
+                    brief=brief,
+                )
+                await db.commit()
+            return _json_result(
+                {
+                    "asset": public_asset(result.asset),
+                    "version": public_version(result.version),
+                    "model": result.model,
+                    "tokens": {"in": result.tokens_in, "out": result.tokens_out},
+                }
+            )
+
+        if name == "creation_render_export":
+            asset_id = str(args.get("assetId") or "").strip()
+            target = str(args.get("target") or "").strip()
+            style_id = str(args.get("styleId") or "xhs-paper").strip()
+            options: dict[str, Any] = {
+                "subtitle": str(args.get("subtitle") or ""),
+                "includeCover": bool(args.get("includeCover", True)),
+                "showPageNumber": bool(args.get("showPageNumber", True)),
+            }
+            if "brandLabel" in args:
+                options["brandLabel"] = args.get("brandLabel")
+            base_url = (
+                self.settings.public_base_url.strip().rstrip("/")
+                or f"http://127.0.0.1:{self.settings.port}"
+            )
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                asset = await get_asset(db, user.id, asset_id)
+                export = await export_service.create_export(
+                    db,
+                    self.settings,
+                    self.storage,
+                    user,
+                    asset,
+                    target=target,
+                    style_id=style_id,
+                    options=options,
+                )
+                await db.commit()
+            return _json_result({"export": export_service.export_dict(export, base_url=base_url)})
+
+        if name == "creation_open_publish":
+            asset_id = str(args.get("assetId") or "").strip()
+            platform = str(args.get("platform") or "").strip()
+            render_first = bool(args.get("renderCardsFirst", True))
+            style_id = str(args.get("styleId") or "xhs-paper").strip()
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                asset = await get_asset(db, user.id, asset_id)
+                if platform == "xiaohongshu" and render_first:
+                    from sqlalchemy import select as sa_select
+
+                    existing_card = await db.scalar(
+                        sa_select(CreationMedia.id)
+                        .where(
+                            CreationMedia.user_id == user.id,
+                            CreationMedia.asset_id == asset.id,
+                            CreationMedia.kind == "card",
+                            CreationMedia.status == "ready",
+                            CreationMedia.trashed_at.is_(None),
+                        )
+                        .limit(1)
+                    )
+                    if existing_card is None:
+                        try:
+                            await export_service.create_export(
+                                db,
+                                self.settings,
+                                self.storage,
+                                user,
+                                asset,
+                                target="xhs_cards",
+                                style_id=style_id,
+                                options={"includeCover": True, "showPageNumber": True},
+                            )
+                        except ApiError:
+                            logger.debug("Optional card pre-render skipped", exc_info=True)
+                publication = await publish_service.create_publication(
+                    db,
+                    user,
+                    asset_id=asset.id,
+                    platform=platform,
+                )
+                publication = await publish_service.open_publication(
+                    db,
+                    self.gateway,
+                    user,
+                    publication,
+                    storage=self.storage,
+                )
+                await db.commit()
+            return _json_result(
+                {"task": publish_service.publication_dict(publication, include_body=True)}
+            )
+
+        raise ApiError(404, "ABM_TOOL_NOT_FOUND", f"Unknown creation tool: {name}")
 
     async def _maybe_alert_usage(
         self,
