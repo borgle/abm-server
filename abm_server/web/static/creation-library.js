@@ -131,7 +131,7 @@ function generateDialog() {
   let platform = PLATFORMS.some(([value]) => value === remembered) ? remembered : "xiaohongshu";
   const domains = selectedDomains(used);
   const domainText =
-    domains.slice(0, 3).join(" ? ") + (domains.length > 3 ? ` +${domains.length - 3}` : "");
+    domains.slice(0, 3).join(" · ") + (domains.length > 3 ? ` +${domains.length - 3}` : "");
   const optional = `<em>${escapeHtml(t("workspace.optionalMark"))}</em>`;
 
   const modal = openModal(

@@ -1569,3 +1569,10 @@ textarea.ws-input:not(.ws-editor) {
   .ws-metric small { margin-top: 6px; }
   .ws-page-head h1 { font-size: clamp(30px, 9vw, 40px); }
 }
+
+/* Long English template titles used to push the platform pill out of the card,
+   where overflow:hidden clipped it. Let the head wrap and keep the pill intact. */
+.ws-template-card .ws-card-head { align-items: flex-start; flex-wrap: wrap; gap: 10px; }
+.ws-template-card .ws-card-head > div { min-width: 0; }
+.ws-template-card .ws-pill { flex: 0 0 auto; }
+.ws-template-card h2 { overflow-wrap: anywhere; }

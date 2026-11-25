@@ -23,8 +23,8 @@ function platformBadge(platforms) {
   });
   if (!labels.length) return "";
   return labels.length > 2
-    ? `${labels.slice(0, 2).join(" ? ")} +${labels.length - 2}`
-    : labels.join(" ? ");
+    ? `${labels.slice(0, 2).join(" · ")} +${labels.length - 2}`
+    : labels.join(" · ");
 }
 
 function renderCategories() {
@@ -61,6 +61,12 @@ function actionHref(template) {
   return "/creation/assets";
 }
 
+function categoryLabel(id) {
+  const category = categories.find((item) => item.id === id);
+  const label = category ? localized(category, "name") : id;
+  return /^[\x00-\x7f]*$/.test(label) ? label.toUpperCase() : label;
+}
+
 function renderGrid() {
   const grid = $("templateGrid");
   const list = templates.filter(
@@ -73,7 +79,7 @@ function renderGrid() {
   grid.innerHTML = list
     .map(
       (template) => `<article class="ws-card ws-card-pad ws-template-card">
-        <div class="ws-card-head"><div><p class="ws-eyebrow">${escapeHtml(template.category.toUpperCase())}</p><h2>${escapeHtml(localized(template, "name"))}</h2></div><span class="ws-pill">${escapeHtml(platformBadge(template.platforms))}</span></div>
+        <div class="ws-card-head"><div><p class="ws-eyebrow">${escapeHtml(categoryLabel(template.category))}</p><h2>${escapeHtml(localized(template, "name"))}</h2></div><span class="ws-pill">${escapeHtml(platformBadge(template.platforms))}</span></div>
         <p>${escapeHtml(localized(template, "description"))}</p>
         <ol class="ws-template-steps">${(localized(template, "steps") || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
         <div class="ws-actions"><a class="ws-btn ws-btn-primary" href="${actionHref(template)}">${t("workspace.useTemplate")}</a></div>
