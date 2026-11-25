@@ -17,6 +17,14 @@ from .errors import ApiError
 
 @dataclass(frozen=True, slots=True)
 class Edition:
+    """Capability switches shared by the Python routes and the web client.
+
+    ``plans`` means "paid plan tiers exist" (free/pro cards, ``/admin/plans``
+    endpoints from the cloud package). The ``/admin/plans`` *page* exists in both
+    editions: the single edition uses it to edit the local model binding, and it
+    branches on ``multi_user`` rather than on ``plans``.
+    """
+
     name: str
     multi_user: bool
     self_registration: bool

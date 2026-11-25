@@ -1606,23 +1606,40 @@ const translations = {
     "workspace.openOriginal": "打开原文",
     "workspace.moveToTrash": "移入回收站",
     "workspace.trashed": "已移入回收站。",
-    "workspace.page.config": "????",
-    "workspace.configUnchanged": "??????????",
+    "workspace.page.config": "运行配置",
+    "workspace.configUnchanged": "没有需要保存的更改。",
   },
 };
 
 let language = "zh";
 
 export function initWorkspacePage({ titleKey = "" } = {}) {
+  let applied = false;
   initPageLanguage({
     translations,
     legacyStorageKeys: ["abm.landing.lang"],
     onApply(nextLanguage) {
       language = nextLanguage;
       if (titleKey) document.title = t(titleKey);
+      // The first apply is the boot language; only a real switch is worth a write,
+      // and it keeps outbound email in the language the user actually reads.
+      if (applied) syncAccountLocale(nextLanguage);
+      applied = true;
       window.dispatchEvent(new CustomEvent("workspace:language", { detail: nextLanguage }));
     },
   });
+}
+
+async function syncAccountLocale(nextLanguage) {
+  try {
+    const { request } = await import("./api.js");
+    await request("/api/v1/auth/locale", {
+      method: "POST",
+      body: JSON.stringify({ locale: nextLanguage }),
+    });
+  } catch {
+    // Not signed in, or the session expired; the switch still applies locally.
+  }
 }
 
 export function t(key, values) {

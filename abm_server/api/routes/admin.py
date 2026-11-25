@@ -1,3 +1,20 @@
+"""Administrator endpoints owned by this distribution.
+
+Only the single-edition surface lives here: model binding, creation providers,
+runtime config, system settings and the local audit trail.
+
+The hosted edition serves the multi-user half of the same namespace from the
+private package (see ``tests/test_edition_contract.py`` for the exact seam):
+
+* ``GET  /admin/users``, ``GET /admin/users/{id}``, ``PATCH /admin/users/{id}``
+* ``GET  /admin/plans``, ``PUT /admin/plans/{free,pro}``
+
+``workspace-admin-users.js``, ``workspace-admin-approvals.js`` and the hosted
+branch of ``workspace-admin-plans.js`` call those paths, and they are only
+reached when the ``adminUsers`` / ``plans`` capability is on, so a 404 here is
+expected in the public build rather than a missing route.
+"""
+
 from __future__ import annotations
 
 from datetime import datetime

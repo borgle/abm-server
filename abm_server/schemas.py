@@ -31,9 +31,27 @@ class RegisterRequest(BaseModel):
         return value
 
 
+_LOCALES = {"zh", "en"}
+
+
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str = Field(min_length=1, max_length=256)
+    # Optional UI language; the web client sends it so the account learns which
+    # language to use for email. Unknown values are ignored rather than rejected.
+    locale: str | None = Field(default=None, max_length=8)
+
+
+class LocaleUpdateRequest(BaseModel):
+    locale: str = Field(min_length=2, max_length=8)
+
+    @field_validator("locale")
+    @classmethod
+    def normalize_locale(cls, value: str) -> str:
+        normalized = value.strip().lower()
+        if normalized not in _LOCALES:
+            raise ValueError("locale must be one of: zh, en")
+        return normalized
 
 
 class PasswordChangeRequest(BaseModel):
@@ -80,6 +98,7 @@ class UserResponse(CamelResponse):
     status: str
     plan_code: str
     plan_expires_at: datetime | None
+    locale: str | None = None
     email_verified_at: datetime | None
     created_at: datetime
 

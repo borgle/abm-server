@@ -48,6 +48,7 @@ from ...schemas import (
     AccountDeleteRequest,
     AuthResponse,
     EmailRequest,
+    LocaleUpdateRequest,
     LoginRequest,
     PasswordChangeRequest,
     PasswordResetConfirmRequest,
@@ -154,6 +155,9 @@ async def login(
     email = normalize_email(payload.email)
     await _enforce_rate_limit(request, f"login:{_client_ip(request)}:{email}")
     user = await authenticate_user(db, email=email, password=payload.password)
+    if payload.locale in {"zh", "en"} and user.locale != payload.locale:
+        user.locale = payload.locale
+        user.updated_at = utcnow()
     account_session, session_token, csrf_token = await create_account_session(
         db,
         user=user,
@@ -176,6 +180,28 @@ async def login(
         secure=settings.session_cookie_secure,
     )
     return response
+
+
+@router.post("/locale", response_model=UserResponse)
+async def update_locale(
+    payload: LocaleUpdateRequest,
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> UserResponse:
+    """Persist the UI language so outbound email matches what the user reads."""
+    user = auth.user
+    if user.locale != payload.locale:
+        user.locale = payload.locale
+        user.updated_at = utcnow()
+        record_audit(
+            db,
+            event_type="ABM_ACCOUNT_LOCALE_UPDATED",
+            actor_user_id=user.id,
+            subject_user_id=user.id,
+            metadata={"locale": payload.locale},
+        )
+        await db.commit()
+    return UserResponse.model_validate(user)
 
 
 @router.post("/logout", status_code=204)
@@ -225,6 +251,7 @@ async def request_password_reset(
             await request.app.state.email_service.send_password_reset(
                 to=user.email,
                 link=link,
+                locale=user.locale,
             )
         except Exception:
             logger.exception("Failed to send password reset email")
@@ -292,6 +319,7 @@ async def request_email_verification(
         await request.app.state.email_service.send_verification(
             to=auth.user.email,
             link=link,
+            locale=auth.user.locale,
         )
     except Exception:
         logger.exception("Failed to send verification email")

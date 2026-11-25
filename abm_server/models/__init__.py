@@ -64,6 +64,9 @@ class User(Base):
     status_reason: Mapped[str | None] = mapped_column(Text)
     plan_code: Mapped[str] = mapped_column(String(16), default=PlanCode.FREE, nullable=False)
     plan_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # UI language the account last switched to ("zh" / "en"); drives email copy.
+    # NULL means "never told us", in which case mail ships both languages.
+    locale: Mapped[str | None] = mapped_column(String(8))
     email_verified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(

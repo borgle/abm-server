@@ -1,4 +1,4 @@
-import { accountError, initAccountPage, t } from "./account-i18n.js";
+import { accountError, currentLanguage, initAccountPage, t } from "./account-i18n.js";
 import { request, showNotice } from "./api.js";
 
 initAccountPage({ titleKey: "login.pageTitle" });
@@ -29,7 +29,7 @@ form.addEventListener("submit", async (event) => {
   try {
     const result = await request("/api/v1/auth/login", {
       method: "POST",
-      body: JSON.stringify(data),
+      body: JSON.stringify({ ...data, locale: currentLanguage() }),
     });
     const next = params.get("next");
     const target =

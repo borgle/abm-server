@@ -1161,6 +1161,7 @@ class McpService:
                 plan=plan,
                 totals=totals,
                 console_url=console_url,
+                locale=auth.user.locale,
             )
         except Exception:
             logger.exception("Failed to send usage alert email")
