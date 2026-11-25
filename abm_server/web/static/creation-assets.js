@@ -2,7 +2,7 @@ import { request } from "./api.js";
 import { confirmAction, toast } from "./ui.js";
 import { openCreateAsset } from "./creation-common.js";
 import { formatDate } from "./workspace-admin-common.js";
-import { t } from "./workspace-i18n.js";
+import { localized, t } from "./workspace-i18n.js";
 
 const $ = (id) => document.getElementById(id);
 let assets = [];
@@ -93,7 +93,7 @@ async function applyTemplatePrefill() {
     const template = (result.items || []).find((item) => item.id === templateId);
     if (!template || template.action?.kind !== "asset") return;
     openCreateAsset({
-      title: template.action.title || template.name,
+      title: localized(template.action, "title") || localized(template, "name"),
       platform: template.action.platform || "master",
     });
   } catch {

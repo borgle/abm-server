@@ -1639,3 +1639,13 @@ export function t(key, values) {
 export function currentLanguage() {
   return language;
 }
+
+/**
+ * Pick the field that matches the active language from a server payload that
+ * ships both sides (`name` / `nameEn`, `steps` / `stepsEn`, ...).
+ */
+export function localized(item, field) {
+  if (!item) return "";
+  const value = currentLanguage() === "en" ? item[`${field}En`] : item[field];
+  return value ?? item[field] ?? "";
+}

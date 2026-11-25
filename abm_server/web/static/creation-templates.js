@@ -1,6 +1,6 @@
 import { request } from "./api.js";
 import { escapeHtml, toast } from "./ui.js";
-import { t } from "./workspace-i18n.js";
+import { localized, t } from "./workspace-i18n.js";
 
 const $ = (id) => document.getElementById(id);
 let templates = [];
@@ -33,7 +33,7 @@ function renderCategories() {
   bar.innerHTML = options
     .map(
       (category) =>
-        `<button type="button" class="ws-chip${activeCategory === category.id ? " on" : ""}" data-category="${category.id}" aria-pressed="${activeCategory === category.id}">${escapeHtml(category.name)}</button>`,
+        `<button type="button" class="ws-chip${activeCategory === category.id ? " on" : ""}" data-category="${category.id}" aria-pressed="${activeCategory === category.id}">${escapeHtml(localized(category, "name"))}</button>`,
     )
     .join("");
   bar.querySelectorAll("[data-category]").forEach((button) => {
@@ -49,7 +49,7 @@ function actionHref(template) {
   const action = template.action || {};
   if (action.kind === "radar") {
     const params = new URLSearchParams();
-    params.set("keywords", (action.keywords || []).join(","));
+    params.set("keywords", (localized(action, "keywords") || []).join(","));
     params.set("engines", (action.engines || []).join(","));
     params.set("depth", action.depth || "standard");
     return `/creation/radar?${params.toString()}`;
@@ -73,9 +73,9 @@ function renderGrid() {
   grid.innerHTML = list
     .map(
       (template) => `<article class="ws-card ws-card-pad ws-template-card">
-        <div class="ws-card-head"><div><p class="ws-eyebrow">${escapeHtml(template.category.toUpperCase())}</p><h2>${escapeHtml(template.name)}</h2></div><span class="ws-pill">${escapeHtml(platformBadge(template.platforms))}</span></div>
-        <p>${escapeHtml(template.description)}</p>
-        <ol class="ws-template-steps">${template.steps.map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
+        <div class="ws-card-head"><div><p class="ws-eyebrow">${escapeHtml(template.category.toUpperCase())}</p><h2>${escapeHtml(localized(template, "name"))}</h2></div><span class="ws-pill">${escapeHtml(platformBadge(template.platforms))}</span></div>
+        <p>${escapeHtml(localized(template, "description"))}</p>
+        <ol class="ws-template-steps">${(localized(template, "steps") || []).map((step) => `<li>${escapeHtml(step)}</li>`).join("")}</ol>
         <div class="ws-actions"><a class="ws-btn ws-btn-primary" href="${actionHref(template)}">${t("workspace.useTemplate")}</a></div>
       </article>`,
     )

@@ -82,7 +82,7 @@ async function load() {
 function openCreate() {
   if (!state.assets.length) return toast(t("workspace.noAssets"), true);
   const platformOptions = state.targets
-    .map((target) => `<option value="${target.id}">${escapeHtml(target.label)}</option>`)
+    .map((target) => `<option value="${target.id}">${escapeHtml(target.labelKey ? (t(target.labelKey) === target.labelKey ? target.label : t(target.labelKey)) : target.label)}</option>`)
     .join("");
   const assetOptions = state.assets
     .map(

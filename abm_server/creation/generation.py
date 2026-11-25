@@ -254,7 +254,8 @@ async def generate_draft(
 
     style = compose.platform_style(platform)
     max_tokens = min(4096, max(600, int(style["target_chars"] * 2)))
-    default_title = title or (sources[0].title if sources else "未命名草稿")
+    untitled = compose.UNTITLED[compose.prompt_language(brief=brief, sources=materials)]
+    default_title = title or (sources[0].title if sources else untitled)
 
     text, used_model, tokens_in, tokens_out = await _call_model(
         settings=settings,
@@ -305,7 +306,7 @@ async def generate_draft(
         asset = await create_asset(
             session,
             user,
-            title=(title or draft.title or "未命名草稿")[:200],
+            title=(title or draft.title or untitled)[:200],
             kind=str(style.get("kind") or "article"),
             project_id=project_id,
             platform=platform,
@@ -439,9 +440,10 @@ async def repurpose_draft(
     else:
         asset = None
 
+    default_language = "en" if compose.prefers_english(raw_text, title) else "zh"
     material = compose.SourceMaterial(
         id=source_asset_id or "master-input",
-        title=source_title or "母稿内容",
+        title=source_title or compose.MASTER_SOURCE_TITLE[default_language],
         url="abm://master",
         author=user.display_name,
         published_at=None,
@@ -457,7 +459,7 @@ async def repurpose_draft(
     )
     style = compose.platform_style(platform)
     max_tokens = min(4096, max(600, int(style["target_chars"] * 2)))
-    default_title = source_title or "未命名草稿"
+    default_title = source_title or compose.UNTITLED[default_language]
 
     text, used_model, tokens_in, tokens_out = await _call_model(
         settings=settings,

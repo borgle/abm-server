@@ -29,15 +29,27 @@ from ..storage import ObjectStorage, StorageError
 from .layout import parse_blocks, render_wechat
 from .service import get_asset
 
+# ``label`` stays as the Chinese fallback; ``labelKey`` lets the web UI render
+# the name in the active language (workspace.platform.* in workspace-i18n.js).
 PUBLISH_TARGETS: dict[str, dict[str, Any]] = {
     "xiaohongshu": {
         "label": "小红书",
+        "labelKey": "workspace.platform.xiaohongshu",
         "editorUrl": "https://creator.xiaohongshu.com/publish/publish?target=image",
     },
-    "wechat": {"label": "公众号", "editorUrl": "https://mp.weixin.qq.com/"},
-    "zhihu": {"label": "知乎", "editorUrl": "https://zhuanlan.zhihu.com/write"},
+    "wechat": {
+        "label": "公众号",
+        "labelKey": "workspace.platform.wechat",
+        "editorUrl": "https://mp.weixin.qq.com/",
+    },
+    "zhihu": {
+        "label": "知乎",
+        "labelKey": "workspace.platform.zhihu",
+        "editorUrl": "https://zhuanlan.zhihu.com/write",
+    },
     "shipinhao": {
         "label": "视频号",
+        "labelKey": "workspace.platform.shipinhao",
         "editorUrl": "https://channels.weixin.qq.com/platform/post/create",
     },
 }

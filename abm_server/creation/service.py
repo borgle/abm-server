@@ -399,6 +399,7 @@ PLATFORMS = [
     {
         "id": "master",
         "name": "主稿",
+        "nameKey": "workspace.platform.master",
         "kind": "article",
         "titleLimit": None,
         "bodyLimit": None,
@@ -407,6 +408,7 @@ PLATFORMS = [
     {
         "id": "xiaohongshu",
         "name": "小红书",
+        "nameKey": "workspace.platform.xiaohongshu",
         "kind": "note",
         "titleLimit": 20,
         "bodyLimit": 1000,
@@ -415,6 +417,7 @@ PLATFORMS = [
     {
         "id": "wechat",
         "name": "公众号",
+        "nameKey": "workspace.platform.wechat",
         "kind": "article",
         "titleLimit": 64,
         "bodyLimit": 5000,
@@ -423,6 +426,7 @@ PLATFORMS = [
     {
         "id": "shipinhao",
         "name": "视频号",
+        "nameKey": "workspace.platform.shipinhao",
         "kind": "script",
         "titleLimit": 30,
         "bodyLimit": 2000,
@@ -431,6 +435,7 @@ PLATFORMS = [
     {
         "id": "zhihu",
         "name": "知乎",
+        "nameKey": "workspace.platform.zhihu",
         "kind": "answer",
         "titleLimit": 100,
         "bodyLimit": 10000,

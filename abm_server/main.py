@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -203,6 +203,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         )
 
     app.include_router(api_router)
+
+    @app.get("/favicon.ico", include_in_schema=False)
+    async def favicon() -> RedirectResponse:
+        """Browsers ask for /favicon.ico even when a page declares an SVG icon."""
+        return RedirectResponse("/static/favicon.svg", status_code=307)
+
     app.include_router(web_router)
     app.mount(
         "/static",

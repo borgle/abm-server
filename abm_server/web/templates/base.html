@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{% block page_title %}{{ title }} · ABM（a browser mcp）{% endblock %}</title>
     {% include "partials/lang_boot.html" %}
+    <link rel="icon" href="/static/favicon.svg" type="image/svg+xml" />
     <link rel="stylesheet" href="/static/app.css?v={{ asset_version }}" />
     {% block head %}{% endblock %}
   </head>
