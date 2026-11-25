@@ -31,7 +31,8 @@ def test_single_edition_blocks_registration(client: TestClient) -> None:
 def test_single_edition_hides_multi_user_admin(client: TestClient) -> None:
     _login(client)
     assert client.get("/api/v1/admin/users").status_code == 404
-    assert client.get("/api/v1/admin/audit").status_code == 404
+    # Audit is served from the local table, so the single edition keeps it.
+    assert client.get("/api/v1/admin/audit").status_code == 200
     assert client.get("/admin/users").status_code == 404
     assert client.get("/admin/plans").status_code == 200
 

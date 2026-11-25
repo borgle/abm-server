@@ -36,7 +36,9 @@ SINGLE = Edition(
     self_registration=False,
     plans=False,
     approvals=False,
-    audit=False,
+    # The audit trail is local to this server (no cloud dependency), so the
+    # single edition can still show what the administrator changed.
+    audit=True,
     admin_users=False,
     billing=False,
 )

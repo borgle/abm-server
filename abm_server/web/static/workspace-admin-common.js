@@ -55,7 +55,16 @@ export function debounce(fn, delay = 280) {
   };
 }
 
+function adminUsersEnabled() {
+  try {
+    return JSON.parse(document.body.dataset.caps || "{}").adminUsers === true;
+  } catch {
+    return false;
+  }
+}
+
 export async function refreshAdminBadge() {
+  if (!adminUsersEnabled()) return null;
   try {
     const result = await request("/api/v1/admin/users?status=pending&limit=1");
     const count = typeof result.total === "number" ? result.total : (result.items || []).length;

@@ -6,7 +6,7 @@
       <div>
         <p class="ws-eyebrow" data-i18n="workspace.adminEyebrow">ADMINISTRATION</p>
         <h1 data-i18n="workspace.adminTitle">系统概览</h1>
-        <p data-i18n="workspace.adminLead">账号审批、用户状态和最近操作。新版管理后台正在逐步迁移。</p>
+        <p data-i18n="{% if edition.admin_users %}workspace.adminLead{% else %}workspace.adminLeadSingle{% endif %}">{% if edition.admin_users %}账号审批、用户状态和最近操作。{% else %}服务运行状态、模型配置和最近操作记录。{% endif %}</p>
       </div>
       <div class="ws-actions">
         <a class="ws-btn" href="/admin/system" data-i18n="workspace.navSystem">系统设置</a>
@@ -15,6 +15,7 @@
     </div>
 
     <div class="ws-metrics">
+      {% if edition.admin_users %}
       <article class="ws-metric">
         <span data-i18n="workspace.metricPending">待审批</span>
         <b id="wsPending">—</b>
@@ -30,6 +31,23 @@
         <b id="wsApprovalMode">—</b>
         <small data-i18n="workspace.metricApprovalSub">新账号是否需要批准</small>
       </article>
+      {% else %}
+      <article class="ws-metric">
+        <span data-i18n="workspace.metricKeys">有效 Key</span>
+        <b id="wsKeyCount">—</b>
+        <small data-i18n="workspace.metricKeysSub">用于扩展连接</small>
+      </article>
+      <article class="ws-metric">
+        <span data-i18n="workspace.metricCalls">本月工具调用</span>
+        <b id="wsMonthCalls">—</b>
+        <small id="wsMonthCallsMeta" data-i18n="workspace.loading">读取中…</small>
+      </article>
+      <article class="ws-metric">
+        <span data-i18n="workspace.metricExtension">浏览器连接</span>
+        <b id="wsExtensionState">—</b>
+        <small id="wsExtensionMeta" data-i18n="workspace.loading">读取中…</small>
+      </article>
+      {% endif %}
       <article class="ws-metric">
         <span data-i18n="workspace.metricAudit">最近审计</span>
         <b id="wsAuditCount">—</b>
@@ -56,6 +74,8 @@
           {% if edition.admin_users %}<a class="ws-list-row ws-list-link" href="/admin/users"><span><b data-i18n="workspace.navUsers">用户</b><small data-i18n="workspace.usersDesc">搜索、筛选和用户详情将在 P1 迁移</small></span><span class="ws-text-link" data-i18n="workspace.open">打开</span></a>{% endif %}
           {% if edition.approvals %}<a class="ws-list-row ws-list-link" href="/admin/approvals"><span><b data-i18n="workspace.navApprovals">审批</b><small data-i18n="workspace.approvalsDesc">审批队列将在 P1 迁移</small></span><span class="ws-text-link" data-i18n="workspace.open">打开</span></a>{% endif %}
           <a class="ws-list-row ws-list-link" href="/admin/plans"><span><b data-i18n="workspace.navPlans">套餐与模型</b><small data-i18n="workspace.plansDesc">额度和模型绑定将在 P2 迁移</small></span><span class="ws-text-link" data-i18n="workspace.open">打开</span></a>
+          {% if caps.audit %}<a class="ws-list-row ws-list-link" href="/admin/audit"><span><b data-i18n="workspace.navAudit">审计</b><small data-i18n="workspace.auditDesc">登录、API Key 与配置变更记录</small></span><span class="ws-text-link" data-i18n="workspace.open">打开</span></a>{% endif %}
+          <a class="ws-list-row ws-list-link" href="/admin/system"><span><b data-i18n="workspace.navSystem">系统设置</b><small data-i18n="workspace.systemDesc">注册、会话与服务运行参数</small></span><span class="ws-text-link" data-i18n="workspace.open">打开</span></a>
         </div>
       </article>
     </div>
@@ -298,8 +318,8 @@
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.registrationTitle">注册与访问</h2><p data-i18n="workspace.registrationLead">控制新用户如何进入系统。</p></div></div>
           <div class="ws-switch-row"><span class="txt"><b data-i18n="workspace.requireApproval">注册必须审批</b><small data-i18n="workspace.requireApprovalLead">新账号进入 pending，管理员批准后才能登录</small></span><label class="ws-switch"><input type="checkbox" id="wsSysRegistration" aria-label="Require approval" /><i></i></label></div>
-          <div class="ws-switch-row"><span class="txt"><b data-i18n="workspace.publicRegister">公开 MCP 注册</b><small data-i18n="workspace.publicRegisterLead">允许 /mcp/public 调用 account_register</small></span><label class="ws-switch"><input type="checkbox" checked aria-label="Public registration" disabled /><i></i></label></div>
-          <div class="ws-switch-row"><span class="txt"><b data-i18n="workspace.socialLogin">社交登录</b><small data-i18n="workspace.socialLoginLead">微信、Google、GitHub 等一键登录</small></span><label class="ws-switch"><input type="checkbox" checked aria-label="Social login" disabled /><i></i></label></div>
+          <div class="ws-switch-row"><span class="txt"><b data-i18n="workspace.publicRegister">公开 MCP 注册</b><small data-i18n="workspace.publicRegisterLead">允许 /mcp/public 调用 account_register</small></span><label class="ws-switch"><input type="checkbox" {% if edition.multi_user %}checked{% endif %} aria-label="Public registration" disabled /><i></i></label></div>
+          <div class="ws-switch-row"><span class="txt"><b data-i18n="workspace.socialLogin">社交登录</b><small data-i18n="workspace.socialLoginLead">微信、Google、GitHub 等一键登录</small></span><label class="ws-switch"><input type="checkbox" {% if edition.multi_user %}checked{% endif %} aria-label="Social login" disabled /><i></i></label></div>
         </article>
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.creationTitle">创作台</h2><p data-i18n="workspace.creationLead">模块开关与保留策略。</p></div><span class="ws-status ws-status-ok" id="wsCreationStatus" data-i18n="workspace.enabled">已启用</span></div>
@@ -315,9 +335,9 @@
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.serviceStatus">服务状态</h2><p data-i18n="workspace.serviceStatusLead">静态展示，后续接入健康检查。</p></div><span class="ws-status ws-status-ok" data-i18n="workspace.normal">正常</span></div>
           <div class="ws-list">
-            <div class="ws-list-row"><span class="ws-dot ws-dot-on"></span><span><b>API</b><small>账号、MCP、OAuth</small></span><span class="ws-pill">正常</span></div>
-            <div class="ws-list-row"><span class="ws-dot ws-dot-on"></span><span><b data-i18n="workspace.extensionGateway">扩展网关</b><small>WebSocket abm/1</small></span><span class="ws-pill">正常</span></div>
-            <div class="ws-list-row"><span class="ws-dot"></span><span><b data-i18n="workspace.creationQueue">创作队列</b><small data-i18n="workspace.creationQueueLead">创作模块上线后启用</small></span><span class="ws-status ws-status-idle">未启用</span></div>
+            <div class="ws-list-row"><span class="ws-dot ws-dot-on"></span><span><b>API</b><small data-i18n="workspace.apiScope">账号、MCP、OAuth</small></span><span class="ws-pill" data-i18n="workspace.normal">正常</span></div>
+            <div class="ws-list-row"><span class="ws-dot ws-dot-on"></span><span><b data-i18n="workspace.extensionGateway">扩展网关</b><small>WebSocket abm/1</small></span><span class="ws-pill" data-i18n="workspace.normal">正常</span></div>
+            <div class="ws-list-row"><span class="ws-dot"></span><span><b data-i18n="workspace.creationQueue">创作队列</b><small data-i18n="workspace.creationQueueLead">创作模块上线后启用</small></span><span class="ws-status ws-status-idle" data-i18n="workspace.notEnabled">未启用</span></div>
           </div>
         </article>
         <article class="ws-card ws-card-pad">

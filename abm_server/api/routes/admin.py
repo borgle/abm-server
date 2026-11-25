@@ -1,11 +1,14 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, Request
+from datetime import datetime
+
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import JSONResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from ...accounts import REGISTRATION_APPROVAL_SETTING, get_setting
 from ...admin import update_registration_approval
+from ...admin.audit import list_audit_events
 from ...admin.creation_config import (
     create_provider,
     delete_provider,
@@ -27,6 +30,7 @@ from ...database import get_session
 from ...errors import ApiError
 from ...schemas import (
     AdminSystemPatch,
+    AuditListResponse,
     CreationProviderCreate,
     CreationProviderPatch,
     LocalModelPatch,
@@ -235,6 +239,28 @@ async def get_admin_system(
     )
     config = public_config(await load_config(db))
     return {"ok": True, "registrationRequireApproval": registration, **config}
+
+
+@router.get("/audit", response_model=AuditListResponse)
+async def get_admin_audit(
+    limit: int = Query(20, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    from_: str | None = Query(None, alias="from"),
+    event_type: str | None = Query(None, max_length=80),
+    q: str | None = Query(None, max_length=120),
+    _auth: AuthContext = Depends(require_admin),
+    db: AsyncSession = Depends(get_session),
+) -> AuditListResponse:
+    since: datetime | None = None
+    if from_:
+        try:
+            since = datetime.fromisoformat(from_.replace("Z", "+00:00"))
+        except ValueError as exc:
+            raise ApiError(400, "ABM_VALIDATION_ERROR", "Invalid `from` timestamp.") from exc
+    items, total = await list_audit_events(
+        db, limit=limit, offset=offset, since=since, event_type=event_type, query=q
+    )
+    return AuditListResponse(items=items, total=total)
 
 
 @router.patch("/system")

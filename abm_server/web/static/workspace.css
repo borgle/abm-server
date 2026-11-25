@@ -1560,3 +1560,12 @@ textarea.ws-input:not(.ws-editor) {
 .ws-media-cover-edit { top: 8px; right: 8px; background: rgba(16, 17, 15, 0.9); color: #d8ff3e; }
 .ws-media-edit:hover, .ws-media-cover-edit:hover { background: #10110f; }
 
+
+/* Very narrow phones: metric cards go one-up so numerals never clip. */
+@media (max-width: 460px) {
+  .ws-metrics { grid-template-columns: 1fr; gap: 9px; }
+  .ws-metric { padding: 15px 15px 14px; }
+  .ws-metric b { font-size: 32px; margin-top: 8px; }
+  .ws-metric small { margin-top: 6px; }
+  .ws-page-head h1 { font-size: clamp(30px, 9vw, 40px); }
+}

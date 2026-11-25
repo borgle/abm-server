@@ -11,7 +11,7 @@
     <link rel="stylesheet" href="/static/workspace.css?v={{ asset_version }}" />
     {% block head %}{% endblock %}
   </head>
-  <body class="ws-body" data-app="{{ app }}" data-section="{{ section }}" data-edition="{{ edition.name }}" data-title-key="{{ page_key }}">
+  <body class="ws-body" data-app="{{ app }}" data-section="{{ section }}" data-edition="{{ edition.name }}" data-caps='{{ (caps or {})|tojson }}' data-title-key="{{ page_key }}">
     <div class="ws-app">
       <aside class="ws-rail">
         <a class="ws-brand" href="/console/overview">
@@ -152,7 +152,7 @@
             <button class="ws-search" type="button" id="wsCommandTrigger" aria-label="搜索页面或命令" data-i18n-aria-label="workspace.search">
               <svg class="ws-ico ws-ico-sm" aria-hidden="true"><use href="#i-search" /></svg>
               <span data-i18n="workspace.search">搜索页面或命令</span>
-              <kbd>⌘K</kbd>
+              <kbd id="wsSearchKey">⌘K</kbd>
             </button>
             <div class="ws-lang" role="group" aria-label="Language / 语言">
               <button type="button" data-lang="en" aria-pressed="true">EN</button>

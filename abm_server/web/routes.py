@@ -205,6 +205,7 @@ def _workspace_response(request: Request, app: str, section: str, auth: AuthCont
     template = (
         "admin_config.html" if app == "admin" and section == "config" else f"{app}_workspace.html"
     )
+    edition = request.app.state.edition
     return templates.TemplateResponse(
         request,
         template,
@@ -215,7 +216,14 @@ def _workspace_response(request: Request, app: str, section: str, auth: AuthCont
             "page_key": f"workspace.page.{section}",
             "is_admin": auth.user.role == UserRole.ADMIN,
             "display_name": auth.user.display_name,
-            "edition": request.app.state.edition,
+            "edition": edition,
+            "caps": {
+                "adminUsers": edition.admin_users,
+                "approvals": edition.approvals,
+                "audit": edition.audit,
+                "plans": edition.plans,
+                "multiUser": edition.multi_user,
+            },
         },
     )
 

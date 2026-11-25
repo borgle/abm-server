@@ -5,6 +5,13 @@ import { initWorkspacePage, t } from "./workspace-i18n.js";
 const body = document.body;
 const app = body.dataset.app || "console";
 const section = body.dataset.section || "overview";
+const CAPS = (() => {
+  try {
+    return JSON.parse(body.dataset.caps || "{}");
+  } catch {
+    return {};
+  }
+})();
 
 /**
  * Nested module imports ("./workspace-i18n.js") keep the bare URL, so a browser
@@ -78,7 +85,11 @@ function setupCommandPalette(isAdmin) {
   const root = document.getElementById("wsCommand");
   if (!input || !list || !root) return;
 
-  const commands = PAGES[app].map(([key, path, labelKey]) => ({
+  const ADMIN_CAPABILITY = { users: "adminUsers", approvals: "approvals", audit: "audit" };
+  const pages = PAGES[app].filter(
+    ([key]) => !ADMIN_CAPABILITY[key] || CAPS[ADMIN_CAPABILITY[key]],
+  );
+  const commands = pages.map(([key, path, labelKey]) => ({
     label: t(labelKey),
     hint: t("workspace.page." + key),
     run: () => window.location.assign(path),
@@ -125,6 +136,10 @@ function setupCommandPalette(isAdmin) {
     render("");
     input.focus();
   }
+
+  const isMacPlatform = /mac|iphone|ipad/i.test(navigator.platform || navigator.userAgent);
+  const keyHint = document.getElementById("wsSearchKey");
+  if (keyHint && !isMacPlatform) keyHint.textContent = "Ctrl K";
 
   document.getElementById("wsCommandTrigger")?.addEventListener("click", open);
   input.addEventListener("input", () => render(input.value));

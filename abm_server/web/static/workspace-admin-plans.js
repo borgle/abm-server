@@ -105,8 +105,8 @@ async function load() {
     fillPlan("free", state.plans.free || {});
     if (!singleEdition) fillPlan("pro", state.plans.pro || {});
     renderProviders();
-    $("wsPlanRetention").textContent = `${system.retentionDays ?? 30} 天`;
-    $("wsPlanTrash").textContent = `${system.trashDays ?? 10} 天`;
+    $("wsPlanRetention").textContent = t("workspace.daysValue", { days: system.retentionDays ?? 30 });
+    $("wsPlanTrash").textContent = t("workspace.daysValue", { days: system.trashDays ?? 10 });
   } catch {
     toast(t("workspace.loadFailed"), true);
   }
