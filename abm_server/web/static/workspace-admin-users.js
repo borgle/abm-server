@@ -24,7 +24,7 @@ function usageText(usage) {
   if (!usage) return "—";
   const calls = Number(usage.toolCalls || 0).toLocaleString();
   const jobs = Number(usage.videoJobs || 0).toLocaleString();
-  return `${calls} 次 · ${jobs} 个视频`;
+  return t("workspace.usageCounts", { calls, jobs });
 }
 
 function row(user) {

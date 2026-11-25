@@ -20,7 +20,7 @@ const statusLabel = (job) => {
 };
 
 function engineLabel(id) {
-  return { bing: "必应", baidu: "百度", duckduckgo: "DuckDuckGo", google: "Google", xiaohongshu: "小红书" }[id] || id;
+  return t(`workspace.engine.${id}`) === `workspace.engine.${id}` ? id : t(`workspace.engine.${id}`);
 }
 
 function renderJobs() {

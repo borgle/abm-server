@@ -57,7 +57,7 @@
                 data-conn-prefix="{{ connection.prefix }}"
                 data-conn-online="{{ '1' if connection.online else '0' }}"
               >
-                {{ connection.name }} · {{ connection.prefix }} · {{ "在线" if connection.online else "离线" }}
+                {{ connection.name }} · {{ connection.prefix }} · <span data-i18n="{{ 'consent.online' if connection.online else 'consent.offline' }}">{{ "在线" if connection.online else "离线" }}</span>
               </option>
             {% endfor %}
           </select>
@@ -74,7 +74,7 @@
                   data-conn-name="{{ connection.name }}"
                   data-conn-prefix="{{ connection.prefix }}"
                   data-conn-online="{{ '1' if connection.online else '0' }}"
-                >{{ connection.name }} · {{ connection.prefix }} · {{ "在线" if connection.online else "离线" }}</span>
+                >{{ connection.name }} · {{ connection.prefix }} · <span data-i18n="{{ 'consent.online' if connection.online else 'consent.offline' }}">{{ "在线" if connection.online else "离线" }}</span></span>
               </label>
             {% endfor %}
           </div>

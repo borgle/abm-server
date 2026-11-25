@@ -193,8 +193,8 @@ export function openCreateAsset(prefill = {}) {
       <label class="ws-field">${escapeHtml(t("workspace.assetTitle"))}<input class="ws-input" id="creationNewTitle" placeholder="${escapeHtml(t("workspace.untitled"))}" value="${escapeHtml(prefill.title || "")}" /></label>
       <label class="ws-field" style="margin-top:9px">${escapeHtml(t("workspace.platformLabel"))}
         <select class="ws-select" id="creationNewPlatform">
-          <option value="master">主稿</option><option value="xiaohongshu">小红书</option>
-          <option value="wechat">公众号</option><option value="shipinhao">视频号</option><option value="zhihu">知乎</option>
+          <option value="master">${escapeHtml(t("workspace.platform.master"))}</option><option value="xiaohongshu">${escapeHtml(t("workspace.platform.xiaohongshu"))}</option>
+          <option value="wechat">${escapeHtml(t("workspace.platform.wechat"))}</option><option value="shipinhao">${escapeHtml(t("workspace.platform.shipinhao"))}</option><option value="zhihu">${escapeHtml(t("workspace.platform.zhihu"))}</option>
         </select>
       </label>
       <div class="ws-actions" style="justify-content:flex-end;margin-top:14px">

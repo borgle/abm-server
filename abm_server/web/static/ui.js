@@ -1,3 +1,5 @@
+import { t } from "./workspace-i18n.js";
+
 const drawer = () => document.getElementById("wsDrawer");
 const drawerBody = () => document.getElementById("wsDrawerBody");
 const drawerFoot = () => document.getElementById("wsDrawerFoot");
@@ -56,8 +58,8 @@ export function confirmAction(title, text, onConfirm) {
       <h2>${escapeHtml(title)}</h2>
       <p>${escapeHtml(text)}</p>
       <div class="ws-modal-actions">
-        <button class="ws-btn" type="button" data-modal-action="cancel">取消</button>
-        <button class="ws-btn ws-btn-primary" type="button" data-modal-action="confirm">确认</button>
+        <button class="ws-btn" type="button" data-modal-action="cancel">${escapeHtml(t("workspace.cancel"))}</button>
+        <button class="ws-btn ws-btn-primary" type="button" data-modal-action="confirm">${escapeHtml(t("workspace.confirm"))}</button>
       </div>
     </div>`,
     title,

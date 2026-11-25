@@ -13,10 +13,20 @@ from html.parser import HTMLParser
 from pathlib import Path
 
 TEMPLATES = Path(__file__).resolve().parents[1] / "abm_server" / "web" / "templates"
-SCANNED = ("admin_workspace.html", "workspace.html", "console_workspace.html", "admin_config.html")
+SCANNED = tuple(
+    sorted(
+        path.name
+        for path in TEMPLATES.glob("*.html")
+        if path.name.startswith(
+            ("admin_", "workspace", "console_", "creation_", "oauth_", "video-bridge")
+        )
+        or path.name in {"admin_workspace.html", "login.html", "register.html"}
+    )
+)
 
 CJK = re.compile(r"[\u4e00-\u9fa5]")
 I18N_ATTRS = ("data-i18n", "data-i18n-placeholder", "data-i18n-aria-label")
+# Decorative brand glyphs (aria-hidden) are language neutral, like the 微 mark in a WeChat icon.
 VOID = {"input", "br", "img", "hr", "meta", "link", "use", "path", "circle", "rect", "source"}
 # Language names are written in their own language on purpose.
 ALLOWED = {"中文", "语言", "Language / 语言"}
@@ -33,7 +43,8 @@ class _Scanner(HTMLParser):
             return
         names = {name for name, _ in attrs}
         parent = self._covered[-1] if self._covered else False
-        self._covered.append(parent or any(attr in names for attr in I18N_ATTRS))
+        decorative = dict(attrs).get("aria-hidden") == "true"
+        self._covered.append(parent or decorative or any(attr in names for attr in I18N_ATTRS))
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         return
@@ -60,3 +71,7 @@ def _scan(name: str) -> list[str]:
 def test_workspace_templates_have_no_hardcoded_chinese() -> None:
     offenders = {name: hits for name in SCANNED if (hits := _scan(name))}
     assert not offenders, offenders
+
+
+def test_scanned_templates_are_not_empty() -> None:
+    assert len(SCANNED) >= 12

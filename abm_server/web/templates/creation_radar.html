@@ -10,8 +10,8 @@
     <article class="ws-card ws-card-pad">
       <div class="ws-card-head"><div><h2 data-i18n="workspace.newResearch">新建检索</h2><p data-i18n="workspace.newResearchLead">关键词决定查询计划，深度决定最多抓取多少页。</p></div></div>
       <form id="radarForm" class="ws-form-grid">
-        <label class="ws-field ws-span-2"><span data-i18n="workspace.keywords">关键词</span><input class="ws-input" id="radarKeywords" placeholder="小户型收纳, 断舍离" autocomplete="off" /><small class="ws-hint" data-i18n="workspace.keywordsHint">多个关键词用逗号分隔，最多 5 个。</small></label>
-        <label class="ws-field"><span data-i18n="workspace.exclusions">排除词</span><input class="ws-input" id="radarExclusions" placeholder="广告, 课程" autocomplete="off" /></label>
+        <label class="ws-field ws-span-2"><span data-i18n="workspace.keywords">关键词</span><input class="ws-input" id="radarKeywords" data-i18n-placeholder="workspace.keywordsPlaceholder" placeholder="小户型收纳, 断舍离" autocomplete="off" /><small class="ws-hint" data-i18n="workspace.keywordsHint">多个关键词用逗号分隔，最多 5 个。</small></label>
+        <label class="ws-field"><span data-i18n="workspace.exclusions">排除词</span><input class="ws-input" id="radarExclusions" data-i18n-placeholder="workspace.exclusionsPlaceholder" placeholder="广告, 课程" autocomplete="off" /></label>
         <label class="ws-field"><span data-i18n="workspace.depth">采集深度</span>
           <select class="ws-select" id="radarDepth">
             <option value="quick" data-i18n="workspace.depthQuick">快速（10 页）</option>
@@ -22,11 +22,11 @@
         <div class="ws-field ws-span-2">
           <span data-i18n="workspace.engines">检索范围</span>
           <div class="ws-check-grid" id="radarEngines">
-            <label><input type="checkbox" value="bing" checked /> 必应</label>
-            <label><input type="checkbox" value="baidu" checked /> 百度</label>
+            <label><input type="checkbox" value="bing" checked /> <span data-i18n="workspace.engine.bing">必应</span></label>
+            <label><input type="checkbox" value="baidu" checked /> <span data-i18n="workspace.engine.baidu">百度</span></label>
             <label><input type="checkbox" value="duckduckgo" checked /> DuckDuckGo</label>
             <label><input type="checkbox" value="google" /> Google</label>
-            <label><input type="checkbox" value="xiaohongshu" /> 小红书</label>
+            <label><input type="checkbox" value="xiaohongshu" /> <span data-i18n="workspace.engine.xiaohongshu">小红书</span></label>
           </div>
           <small class="ws-hint" data-i18n="workspace.enginesHint">小红书需要先在已连接浏览器里登录。</small>
         </div>
