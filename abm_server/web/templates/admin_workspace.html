@@ -218,32 +218,32 @@
             <div class="ws-plan-head"><div><h2>{% if edition.multi_user %}Free{% else %}<span data-i18n="workspace.localModelTitle">本机模型</span>{% endif %}</h2><p>{% if edition.multi_user %}<span data-i18n="workspace.planFreeLead">默认套餐 · 所有新账号</span>{% else %}<span data-i18n="workspace.localModelLead">绑定本机使用的对话与图片模型</span>{% endif %}</p></div><span class="ws-pill">{% if edition.multi_user %}Free{% else %}Local{% endif %}</span></div>
             {% if edition.multi_user %}
             <div class="ws-plan-fields">
-              <label class="ws-field">研究采集 / 月<input class="ws-input" data-field="researchPages" value="300" /></label>
-              <label class="ws-field">内置 token / 月<input class="ws-input" data-field="tokens" value="200000" /></label>
-              <label class="ws-field">生成次数 / 日<input class="ws-input" data-field="generations" value="100" /></label>
-              <label class="ws-field">存储 MB<input class="ws-input" data-field="storage" value="100" /></label>
-              <label class="ws-field">单图 MB<input class="ws-input" data-field="upload" value="5" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldResearchPages">研究采集 / 月</span><input class="ws-input" data-field="researchPages" value="300" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldTokens">内置 token / 月</span><input class="ws-input" data-field="tokens" value="200000" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldGenerations">生成次数 / 日</span><input class="ws-input" data-field="generations" value="100" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldStorage">存储 MB</span><input class="ws-input" data-field="storage" value="100" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldUpload">单图 MB</span><input class="ws-input" data-field="upload" value="5" /></label>
             </div>
             {% endif %}
             <div class="ws-model-bind">
               <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.modelBinding">内置模型</h3><p data-i18n="workspace.modelBindingLead">选择连接和模型 ID。</p></div><span class="ws-status ws-status-warn" data-plan-status>—</span></div>
-              <label class="ws-field">连接<select class="ws-select" data-field="provider"></select></label>
-              <label class="ws-field">模型 ID<input class="ws-input" data-field="model" placeholder="deepseek-chat" /></label>
-              <label class="ws-field">备用模型<input class="ws-input" data-field="fallback" placeholder="可选" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="provider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="model" placeholder="deepseek-chat" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldFallback">备用模型</span><input class="ws-input" data-field="fallback" data-i18n-placeholder="workspace.fieldOptional" placeholder="可选" /></label>
             </div>
             <div class="ws-model-bind">
               <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.imageBinding">图片模型</h3><p data-i18n="workspace.imageBindingLead">OpenAI Images 兼容连接，用于封面与配图。</p></div></div>
-              <label class="ws-field">连接<select class="ws-select" data-field="imageProvider"></select></label>
-              <label class="ws-field">模型 ID<input class="ws-input" data-field="imageModel" placeholder="gpt-image-1" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="imageProvider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="imageModel" placeholder="gpt-image-1" /></label>
               <div class="ws-plan-fields">
-                <label class="ws-field">生图次数 / 日<input class="ws-input" data-field="imageGenerations" value="20" /></label>
-                <label class="ws-field">单次张数<input class="ws-input" data-field="imageMaxN" value="2" /></label>
+                {% if edition.multi_user %}<label class="ws-field"><span data-i18n="workspace.fieldImageGenerations">生图次数 / 日</span><input class="ws-input" data-field="imageGenerations" value="20" /></label>{% endif %}
+                <label class="ws-field"><span data-i18n="workspace.fieldImageMaxN">单次张数</span><input class="ws-input" data-field="imageMaxN" value="2" /></label>
               </div>
               {% if edition.multi_user %}
               <div class="ws-plan-fields">
-                <label class="ws-field">浏览器连接数<input class="ws-input" data-field="browserConnections" value="2" /></label>
-                <label class="ws-field">每连接会话数<input class="ws-input" data-field="browserSessions" value="1" /></label>
-                <label class="ws-field">优先级保留位<input class="ws-input" data-field="reservedSlots" value="0" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserConnections">浏览器连接数</span><input class="ws-input" data-field="browserConnections" value="2" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserSessions">每连接会话数</span><input class="ws-input" data-field="browserSessions" value="1" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldReservedSlots">优先级保留位</span><input class="ws-input" data-field="reservedSlots" value="0" /></label>
               </div>
               {% endif %}
             </div>
@@ -252,30 +252,30 @@
           <article class="ws-card ws-plan-card ws-plan-pro" data-plan="pro">
             <div class="ws-plan-head"><div><h2>Pro</h2><p data-i18n="workspace.planProLead">付费套餐 · 管理员手动管理</p></div><span class="ws-badge">Pro</span></div>
             <div class="ws-plan-fields">
-              <label class="ws-field">研究采集 / 月<input class="ws-input" data-field="researchPages" value="3000" /></label>
-              <label class="ws-field">内置 token / 月<input class="ws-input" data-field="tokens" value="2000000" /></label>
-              <label class="ws-field">生成次数 / 日<input class="ws-input" data-field="generations" value="500" /></label>
-              <label class="ws-field">存储 MB<input class="ws-input" data-field="storage" value="2048" /></label>
-              <label class="ws-field">单图 MB<input class="ws-input" data-field="upload" value="10" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldResearchPages">研究采集 / 月</span><input class="ws-input" data-field="researchPages" value="3000" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldTokens">内置 token / 月</span><input class="ws-input" data-field="tokens" value="2000000" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldGenerations">生成次数 / 日</span><input class="ws-input" data-field="generations" value="500" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldStorage">存储 MB</span><input class="ws-input" data-field="storage" value="2048" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldUpload">单图 MB</span><input class="ws-input" data-field="upload" value="10" /></label>
             </div>
             <div class="ws-model-bind">
               <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.modelBinding">内置模型</h3><p data-i18n="workspace.modelBindingLead">选择连接和模型 ID。</p></div><span class="ws-status ws-status-warn" data-plan-status>—</span></div>
-              <label class="ws-field">连接<select class="ws-select" data-field="provider"></select></label>
-              <label class="ws-field">模型 ID<input class="ws-input" data-field="model" placeholder="deepseek-reasoner" /></label>
-              <label class="ws-field">备用模型<input class="ws-input" data-field="fallback" placeholder="可选" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="provider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="model" placeholder="deepseek-reasoner" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldFallback">备用模型</span><input class="ws-input" data-field="fallback" data-i18n-placeholder="workspace.fieldOptional" placeholder="可选" /></label>
             </div>
             <div class="ws-model-bind">
               <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.imageBinding">图片模型</h3><p data-i18n="workspace.imageBindingLead">OpenAI Images 兼容连接，用于封面与配图。</p></div></div>
-              <label class="ws-field">连接<select class="ws-select" data-field="imageProvider"></select></label>
-              <label class="ws-field">模型 ID<input class="ws-input" data-field="imageModel" placeholder="gpt-image-1" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="imageProvider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="imageModel" placeholder="gpt-image-1" /></label>
               <div class="ws-plan-fields">
-                <label class="ws-field">生图次数 / 日<input class="ws-input" data-field="imageGenerations" value="20" /></label>
-                <label class="ws-field">单次张数<input class="ws-input" data-field="imageMaxN" value="2" /></label>
+                {% if edition.multi_user %}<label class="ws-field"><span data-i18n="workspace.fieldImageGenerations">生图次数 / 日</span><input class="ws-input" data-field="imageGenerations" value="20" /></label>{% endif %}
+                <label class="ws-field"><span data-i18n="workspace.fieldImageMaxN">单次张数</span><input class="ws-input" data-field="imageMaxN" value="2" /></label>
               </div>
               <div class="ws-plan-fields">
-                <label class="ws-field">浏览器连接数<input class="ws-input" data-field="browserConnections" value="2" /></label>
-                <label class="ws-field">每连接会话数<input class="ws-input" data-field="browserSessions" value="1" /></label>
-                <label class="ws-field">优先级保留位<input class="ws-input" data-field="reservedSlots" value="0" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserConnections">浏览器连接数</span><input class="ws-input" data-field="browserConnections" value="2" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserSessions">每连接会话数</span><input class="ws-input" data-field="browserSessions" value="1" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldReservedSlots">优先级保留位</span><input class="ws-input" data-field="reservedSlots" value="0" /></label>
               </div>
             </div>
           </article>
@@ -296,8 +296,8 @@
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.retentionTitle">数据保留</h2><p data-i18n="workspace.retentionLead">来源正文与回收站策略。</p></div><a class="ws-text-link" href="/admin/system" data-i18n="workspace.modify">修改</a></div>
           <div class="ws-list">
-            <div class="ws-list-row"><span><b data-i18n="workspace.sourceRetention">来源正文保留</b><small data-i18n="workspace.sourceRetentionLead">到期后自动进入回收站</small></span><span class="ws-pill" id="wsPlanRetention">30 天</span></div>
-            <div class="ws-list-row"><span><b data-i18n="workspace.trashRetention">回收站保留</b><small data-i18n="workspace.trashRetentionLead">到期后彻底删除正文与引用</small></span><span class="ws-pill" id="wsPlanTrash">10 天</span></div>
+            <div class="ws-list-row"><span><b data-i18n="workspace.sourceRetention">来源正文保留</b><small data-i18n="workspace.sourceRetentionLead">到期后自动进入回收站</small></span><span class="ws-pill" id="wsPlanRetention">—</span></div>
+            <div class="ws-list-row"><span><b data-i18n="workspace.trashRetention">回收站保留</b><small data-i18n="workspace.trashRetentionLead">到期后彻底删除正文与引用</small></span><span class="ws-pill" id="wsPlanTrash">—</span></div>
           </div>
         </article>
       </div>

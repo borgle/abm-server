@@ -205,7 +205,7 @@ function openProviderModal() {
       <h2>${escapeHtml(t("workspace.addProvider"))}</h2>
       <p>${escapeHtml(t("workspace.addProviderLead"))}</p>
       <div class="ws-form-grid" style="grid-template-columns: 1fr">
-        <label class="ws-field">${escapeHtml(t("workspace.providerName"))}<input class="ws-input" id="npName" placeholder="DeepSeek 官方" /></label>
+        <label class="ws-field">${escapeHtml(t("workspace.providerName"))}<input class="ws-input" id="npName" placeholder="DeepSeek" /></label>
         <label class="ws-field">Base URL<input class="ws-input" id="npBase" placeholder="https://api.deepseek.com/v1" /></label>
         <label class="ws-field">API Key<input class="ws-input" id="npKey" type="password" placeholder="sk-…" /></label>
       </div>
