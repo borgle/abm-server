@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "abm-server"
 version = "0.1.0"
-description = "Python server for ABM（a browser mcp）"
+description = "Self-hosted MCP server that connects AI agents to your own browser, with OAuth 2.1 and an AI creation studio"
 readme = "README.md"
 requires-python = ">=3.12"
 license = { text = "AGPL-3.0-or-later" }
