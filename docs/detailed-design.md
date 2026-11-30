@@ -1,44 +1,78 @@
-# ABM Server 详细设计
+# ABM Server 详细设计与接口契约（v2.0）
 
-## 1. 模块职责与并发边界
+## 1. 数据库表结构与迁移链（SQLAlchemy 2.0 + Alembic `0001`–`0019`）
 
-### 1.1 数据库与连接管理（`database.py`）
-- **SQLite 可移植优化**：使用 SQLite 时启用 `NullPool`，并在每次连接建立时自动执行：
-  - `PRAGMA foreign_keys=ON`
-  - `PRAGMA busy_timeout=15000`
-  - `PRAGMA journal_mode=WAL`
-- **PostgreSQL 生产支持**：通过 `asyncpg` 驱动与连接池（`pool_pre_ping=True`）支持高并发异步访问。
-- **时区规范**：所有时间戳统一使用带时区的 UTC（`DateTime(timezone=True)`）。
+### 1.1 身份与安全域 (`abm_server/models/identity.py`)
+- **`users`**：`id` (PK), `email` (Unique), `display_name`, `password_hash` (Argon2id), `role` (`admin`|`user`), `status` (`pending`|`active`|`disabled`), `plan_code` (`free`|`pro`|`max`), `plan_expires_at`, `email_verified_at`, `approved_at`, `approved_by`.
+- **`account_sessions`**：`id` (PK), `user_id` (FK), `token_hash` (Unique SHA-256), `csrf_hash` (SHA-256), `ip_address`, `user_agent`, `expires_at`, `revoked_at`.
+- **`api_keys`**：`id` (PK), `user_id` (FK), `name`, `key_prefix`, `key_hash` (Unique SHA-256), `status` (`active`|`revoked`), `last_used_at`.
+- **`account_tokens`**：`id` (PK), `user_id` (FK), `kind` (`email_verification`|`password_reset`), `token_hash` (Unique), `expires_at`, `used_at`.
+- **`external_identities` / `social_login_states` / `social_pending_registrations`**：第三方社交身份关联与 PKCE + 双因子 State 防护表。
+- **`settings` & `account_audit_events`**：系统全局键值配置与不可篡改安全审计日志。
 
-### 1.2 并发控制与限流（`concurrency.py`）
-- **`SlidingWindowLimiter`**：进程内滑动窗口限流器，保护登录、密码重置等敏感入口（默认 15 分钟内最多 5 次尝试，超限返回 `429 ABM_RATE_LIMITED`）。
-- **`KeyedLockPool`**：按 `user_id` 或资源键加锁的异步互斥锁池，确保 API Key 创建数量检查等复合操作在同一用户维度串行化，防止并发超额创建。
+### 1.2 OAuth 2.1 与用量域 (`abm_server/models/oauth.py`, `usage.py`)
+- **`oauth_clients` / `oauth_authorization_codes` / `oauth_access_tokens` / `oauth_refresh_tokens`**：MCP OAuth 2.1 动态客户端注册、PKCE 授权码及绑定浏览器连接策略（`auto`|`pinned`|`allowlist`）的令牌表。
+- **`usage_daily` / `usage_alerts`**：按 `(user_id, day)` 聚合的 MCP 工具调用计数、创作生成、AI Token、采集页数及每日告警记录。
 
-### 1.3 认证与安全模型（`auth/`、`accounts/`、`api_keys/`）
-- **密码哈希**：使用 Argon2id（`argon2-cffi`），登录时若检测到参数升级需求会自动透明重哈希。
-- **会话与 CSRF**：
-  - 登录成功后签发随机 `session_token` 与 `csrf_token`，数据库仅存其 SHA-256 摘要（`AccountSession.token_hash` / `csrf_hash`）。
-  - 所有基于 Cookie 的写请求（`POST` / `PUT` / `PATCH` / `DELETE`）通过 `require_csrf` 强制校验 `X-CSRF-Token` 请求头与 `Origin` / `Referer` 同源性。
-  - 后台定时任务每 12 小时执行 `cleanup_account_sessions`，按 `ABM_SESSION_RETENTION_DAYS`（默认 90 天）清理过期或已吊销会话。
-- **API Key 生命周期**：
-  - 格式：`abm_<prefix>_<secret>`。
-  - 创建时仅返回一次明文，数据库存 `public_prefix` 与完整 Key 的 SHA-256 摘要。
-  - 吊销 API Key 或停用/删除账号时，立即通过 `ExtensionGateway` 主动断开关联的 WebSocket 连接（关闭码 `1008`）。
+### 1.3 通用多渠道创作域 (`abm_server/models/creation.py`)
+- **`creation_channels`（v2.0 新增）**：用户自定义渠道表。
+  - `id` (PK), `user_id` (FK), `channel_id` (与 `user_id` 联合唯一), `display_name`, `category`, `icon`, `enabled`, `manifest_json` (完整 `ChannelManifest` JSON), `created_at`, `updated_at`.
+- **`creation_brand_kits`（v2.0 新增）**：用户品牌视觉资产表。
+  - `id` (PK), `user_id` (Unique FK), `display_name`, `handle`, `accent_color` (经 `sanitize_css_color` 消毒), `brand_label`, `logo_media_id`, `xhs_cta_footer`, `wechat_signature_md`.
+- **`creation_projects` / `creation_assets` / `creation_asset_versions`**：创作项目、多渠道稿件（`platform` 支持 `master`、7 个内置渠道及任意自定义 `channel_id`）及历史版本快照。
+- **`creation_media` / `creation_exports`**：图片素材（上传/AI 生图/比例裁切）与多渲染器导出归档包（`target` 支持 `paged_cards`、`inline_html`、`structured_text`、`storyboard` 及兼容别名 `xhs_cards`/`wechat_html`）。
+- **`creation_research_jobs` / `creation_job_events` / `creation_sources` / `creation_publications` / `system_config`**：选题雷达采集任务、发布回执与系统动态配置（含 `playbook_override:{channel_id}` 热更新剧本）。
 
-### 1.4 扩展网关与会话租约（`extension_gateway/`）
-- **握手流程**：扩展连接 `/ws` 后必须在 `hello_timeout_ms`（默认 10s）内发送 `session.hello`（携带 API Key 与扩展版本），校验通过后服务端返回 `session.ready`。
-- **连接池与租约分配**：
-  - 支持同一 API Key 下多浏览器实例在线，以 `connection_id` 区分。
-  - Agent 调用 `browser_open_session` 时，网关根据 OAuth 令牌绑定的连接策略（`auto` / `pinned` / `allowlist`）及 `QuotaPolicy.browser_limits` 分配独占租约 `browserSessionId`。
-  - 发布等高优先级任务可使用预留槽位（`reserved_priority_slots`），普通采集任务不会挤占预留位。
-- **Pending 调用管理**：每次 `tool.invoke` 生成唯一 `call_id` 并注册 `asyncio.Future`；连接断开或超时时立即以结构化 `GatewayCallError` 唤醒等待协程。
+### 1.4 商业计费与积分账本域 (`abm_server/models/billing.py`)
+- **`user_credit_wallets`（v2.0 新增）**：`user_id` (PK), `balance` (非负整数积分余额), `lifetime_granted`, `lifetime_spent`.
+- **`credit_ledger_entries`（v2.0 新增）**：`id` (PK), `user_id` (FK), `delta` (正负变动值), `balance_after`, `reason` (`signup_bonus`|`redemption_code`|`credit_pack`|`referral_bonus`|`ai_repurpose`|`ai_generation`|`ai_image`|`admin_grant`), `reference_type`, `reference_id`, `meta_json`.
+- **`redemption_codes`（v2.0 新增）**：`id` (PK), `code_hash` (Unique SHA-256), `code_Hint`, `batch_name`, `grant_plan_code`, `grant_days`, `grant_credits`, `max_uses`, `used_count`, `used_by_user_id`, `used_at`, `expires_at`.
+- **`billing_orders`（v2.0 新增）**：`id` (PK), `order_no` (Unique), `user_id` (FK), `sku_type`, `sku_code`, `amount_cents`, `currency`, `status` (`pending`|`paid`|`refunded`|`canceled`), `payment_channel`, `external_trade_no`, `grant_plan_code`, `grant_days`, `grant_credits`, `paid_at`.
 
-### 1.5 视频协调服务（`video/service.py`）
-- **双通道投递策略（`ABM_VIDEO_DELIVERY`）**：
-  - `url` 模式：若输入已是远程 URL，直接通过 `chrome_download_video_from_url` 下发给扩展直连拉取；若输入是 base64，暂存至临时文件并生成带一次性签名令牌的 `/api/v1/downloads/{job_id}` 供扩展拉取。
-  - `bridge` 模式：将视频写入本机临时目录（`ABM_VIDEO_TEMP_DIR`），由同源页面 `/video-bridge` 使用短期 `abm_bridge_*` 令牌分片拉取（默认 20MB/片），通过 `chrome.runtime.sendMessage` 推送至扩展内存暂存区。
-- **资源回收保证**：无论投递完成、失败或超过 `video_job_ttl_ms`（默认 30 分钟），临时文件均立即删除，服务端不持久化任何视频字节。
+---
 
-### 1.6 运行时配置与模型加密（`admin/`）
-- **Provider 密钥加密（`admin/creation_config.py`）**：模型连接的 API Key 使用 `ABM_CREATION_SECRET_KEY`（32 字节 Base64 密钥）通过 AES-GCM（12 字节随机 Nonce）加密后存入 `settings` 表；前端接口仅返回 `apiKeyLast4` 与 `hasApiKey`。
-- **动态系统参数（`admin/system_config.py`）**：支持在管理台 `/admin/config` 对 6 大分组参数进行数据库级覆盖、类型与范围校验、脱敏审计以及 JSON 导入/导出。
+## 2. REST API 端点总览 (`/api/v1`)
+
+### 2.1 认证、账号与网关 (`/api/v1/auth/*`, `/api/v1/keys/*`, `/api/v1/connections/*`)
+- `POST /api/v1/auth/login` / `POST /api/v1/auth/logout` / `GET /api/v1/auth/me`
+- `POST /api/v1/auth/password` / `POST /api/v1/auth/password-reset/request` / `POST /api/v1/auth/password-reset/confirm`
+- `GET /api/v1/keys` / `POST /api/v1/keys` / `DELETE /api/v1/keys/{key_id}`
+- `GET /api/v1/connections` / `GET /api/v1/usage` / `GET /api/v1/audit`
+
+### 2.2 通用渠道管理、Channel Hub 与 Brand Kit (`/api/v1/creation/*`)
+- `GET /api/v1/creation/channels`：列出全部可用渠道（7 个内置预设 + 当前用户自定义渠道）。
+- `GET /api/v1/creation/channels/{channel_id}`：获取指定渠道的完整 `ChannelManifest`。
+- `POST /api/v1/creation/channels`：创建或更新自定义渠道（受 `plugin.custom_channels_limit` 配额约束，且强制校验 `editor_url` 为 `http/https`）。
+- `DELETE /api/v1/creation/channels/{channel_id}`：删除自定义渠道（内置预设不可删除）。
+- `POST /api/v1/creation/channels/import`：导入 `.abm-channel.json` 渠道定义包。
+- `GET /api/v1/creation/channels/{channel_id}/export`：导出渠道为标准化 `.abm-channel.json`。
+- `GET /api/v1/creation/brand-kit` & `PUT /api/v1/creation/brand-kit`：查询与更新用户全局 `BrandKit`（含 CSS 颜色安全消毒）。
+
+### 2.3 创作资产、一稿多渠道改写、渲染导出与 Playbook 发布
+- `GET /api/v1/creation/assets` / `POST /api/v1/creation/assets` / `PATCH /api/v1/creation/assets/{asset_id}`
+- `POST /api/v1/creation/assets/{asset_id}/repurpose`：将母稿转译为指定 `channel_id` 的衍生稿（月度配额耗尽时自动尝试扣减 3 积分）。
+- `POST /api/v1/creation/assets/{asset_id}/repurpose-batch`：将一篇母稿批量转译为多个目标渠道衍生稿。
+- `POST /api/v1/creation/media/upload` / `POST /api/v1/creation/assets/{asset_id}/images/generate`（配额耗尽时按 10 积分/张溢出抵扣，`storage_bytes` 硬上限不可用积分绕过）。
+- `POST /api/v1/creation/assets/{asset_id}/exports`：调用渠道绑定的渲染器（`paged_cards` / `inline_html` / `structured_text` / `storyboard`）生成预览与 ZIP 归档包。
+- `POST /api/v1/creation/assets/{asset_id}/publish/open`：通过 `PlaybookRunner` 抢占 `priority=100` 浏览器会话并执行渠道声明式 DOM 自动填表剧本。
+
+### 2.4 可观测性与健康检查
+- `GET /healthz`：检查数据库与网关健康状态。
+- `GET /metrics`：Prometheus 格式指标端点（仅限回环/内网 IP、`ABM_METRICS_TOKEN` Bearer Token 或已登录 Admin Session 访问）。
+
+---
+
+## 3. 统一错误响应规范
+
+所有错误统一返回 `{"error": {"code": "ABM_...", "message": "...", "details": {...}}}`：
+
+| 错误码 | HTTP 状态码 | 触发场景 |
+|---|---|---|
+| `ABM_UNAUTHORIZED` / `ABM_CSRF_INVALID` | `401` / `403` | 未登录、令牌无效或写请求缺少有效 `X-CSRF-Token` |
+| `ABM_QUOTA_EXCEEDED` | `429` | 套餐配额耗尽且积分钱包余额不足以抵扣（或自定义渠道数量达上限） |
+| `ABM_CREATION_STORAGE_FULL` | `413` | 媒体/导出存储空间超出套餐硬上限（不可使用积分绕过） |
+| `ABM_PLAN_UPGRADE_REQUIRED` | `403` | Free 用户请求了 Pro/Max 专属排版主题 |
+| `ABM_WEBHOOK_INVALID_SIGNATURE` | `401` | 支付 Webhook HMAC-SHA256 签名缺失或校验失败 |
+| `ABM_INVALID_SKU` | `400` | 下单请求的 `sku_code` 不在服务端权威 `SKU_CATALOG` 中 |
+| `ABM_CODE_INVALID` / `ABM_CODE_ALREADY_USED` | `400` / `409` | 兑换码无效、过期或已被原子核销 |
+| `ABM_NO_BROWSER_CONNECTED` | `503` | 当前无在线 Chrome 扩展连接，无法执行自动化剧本 |

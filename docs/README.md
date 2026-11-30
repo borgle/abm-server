@@ -1,21 +1,22 @@
-# abm-server 文档索引
+# ABM Server 文档中心
 
-`abm-server` 是 ABM（**a browser mcp**）的**开源核心与单用户自托管发行版**（AGPL-3.0）。多租户注册审批、SaaS 套餐计费、第三方社交登录、多用户管理与审计后台属于私有托管工程 `abm-cloud`，不在本仓库中。
+欢迎查阅 **ABM Server (`abm-server` v2.0)** 技术与架构文档。`abm-server` 是 ABM 体系的开源单用户自托管核心（许可证：`AGPL-3.0-or-later`），提供**通用多渠道内容转译与视觉渲染引擎**、**声明式真浏览器辅助发布工作台**、**Chrome 扩展 WebSocket 网关（`abm/1`）**、**标准 MCP Server（含 OAuth 2.1 + PKCE）**以及**零持久化双通道视频投递桥**。
 
-## 核心文档目录
+---
 
-| 文档 | 说明 |
-|---|---|
-| [architecture.md](architecture.md) | 系统架构、领域包边界、HTTP / MCP / WebSocket（`abm/1`）契约、安全模型与 Open-Core 扩展接口 |
-| [detailed-design.md](detailed-design.md) | 核心模块实现细节、并发锁与限流、事务边界、本地配额策略（`LocalQuotaPolicy`）与故障恢复 |
-| [data-flow.md](data-flow.md) | 端到端数据流：单用户初始化与登录、扩展连接与工具调用、MCP OAuth 2.1 授权、视频双通道投递 |
-| [creation-studio.md](creation-studio.md) | 创作台完整架构：选题雷达、素材库、AI 撰稿、图片生成、对象存储、公众号/小红书排版导出与发布辅助 |
-| [mcp-agent-guide.md](mcp-agent-guide.md) | MCP 客户端接入指南：OAuth 2.1 + PKCE 流程、Scope 权限、多会话租约与工具清单 |
-| [local-mode.md](local-mode.md) | 单用户自托管与本机部署指南（Docker / SQLite / PostgreSQL / 本地与 S3 存储） |
-| [ui-design-system.md](ui-design-system.md) | Web 控制台与工作台 UI 设计 Token、组件规范与双语（`zh` / `en`）国际化机制 |
+## 文档导航
 
-## 架构维护准则
-
-1. **包边界一致性**：文档中的模块路径必须与 `abm_server/` 源码结构严格对齐。
-2. **协议契约先行**：修改公开 HTTP 路由、MCP 工具 Schema、`abm/1` WebSocket 信封、`ABM_*` 错误码或数据库迁移时，必须同步更新 `architecture.md` 与 `data-flow.md`。
-3. **严禁反向依赖**：`abm-server` 只提供标准能力矩阵（`Edition`）与可选插件扩展点，不得对 `abm_cloud` 产生硬编码运行依赖。
+1. **[系统架构设计 (`architecture.md`)](./architecture.md)**
+   - 系统分层拓扑、Open-Core `EditionPlugin` SPI 解耦契约、5 大领域 ORM 模型分层、可插拔分布式协调层（In-Memory / Redis）、常驻 Chromium 渲染池与可观测性设计。
+2. **[端到端数据流 (`data-flow.md`)](./data-flow.md)**
+   - 单用户启动初始化、浏览器扩展 WebSocket 握手、跨节点 Redis Pub/Sub 工具路由、MCP OAuth 2.1 授权链路、通用多渠道改写/渲染/Playbook 发布流水线与视频双通道投递时序图。
+3. **[详细设计与接口契约 (`detailed-design.md`)](./detailed-design.md)**
+   - 数据库表结构定义（Alembic `0001`–`0019`）、REST API 端点清单、配置项字典与统一错误码规范。
+4. **[通用多渠道创作工作台 (`creation-studio.md`)](./creation-studio.md)**
+   - `ChannelManifest` 通用渠道契约、7 个内置渠道预设（小红书 / 公众号 / 知乎 / 视频号 / X Thread / LinkedIn / WordPress）、自定义渠道与 `.abm-channel.json` 导入导出、4 类可插拔渲染引擎（`paged_cards` / `inline_html` / `structured_text` / `storyboard`）、Brand Kit 品牌资产与声明式 DOM 发布剧本（`PlaybookRunner`）。
+5. **[单用户本地部署指南 (`local-mode.md`)](./local-mode.md)**
+   - `ABM_EDITION=single` 启动流程、环境变量参考、本地配额、常驻渲染池与 Redis 协调层配置。
+6. **[MCP 与 AI Agent 接入指南 (`mcp-agent-guide.md`)](./mcp-agent-guide.md)**
+   - Claude Code / Cursor / Codex 等客户端通过 `/mcp` 或 `/mcp/public` 接入 39 个浏览器与多渠道创作工具的完整配置与工作流示例。
+7. **[Web 控制台与 UI 设计规范 (`ui-design-system.md`)](./ui-design-system.md)**
+   - Editorial Studio 视觉规范、色彩 Token、排版层级与响应式工作台布局。

@@ -1,70 +1,54 @@
-# 单用户本机与自托管部署指南（Local Mode）
+# 单用户本地模式部署指南（`ABM_EDITION=single`）
 
-`abm-server` 默认以单用户模式（`ABM_EDITION=single`）运行，所有账号、会话、采集素材与创作资产均保存在用户自己的机器或私有服务器上。
+## 1. 模式定位
+
+`abm-server` 默认以 **单用户本地模式（`ABM_EDITION=single`）** 运行，通过 `abm_server.spi.SingleUserPlugin` 提供零外部商业依赖的完整体验：
+- 无需额外部署 `abm-cloud`，整个系统仅需一个管理员账号即可开箱使用。
+- 拥有完整的 Web 控制台、**7 大内置渠道 + 无限自定义渠道**、**4 类通用渲染引擎（全部主题免费解锁 + 自由定制品牌角标）**、Chrome 扩展 WebSocket 网关、MCP Server（含 OAuth 2.1）及视频双通道投递能力。
+- 自助注册、第三方社交登录与多租户管理后台在此模式下全部关闭。
 
 ---
 
-## 1. 快速启动（本地 Python 环境）
+## 2. 快速启动步骤
+
+### 2.1 环境变量配置
 
 ```bash
-# 1. 安装依赖（含 Playwright 卡片渲染支持）
-python -m pip install -e ".[dev,render]"
-python -m playwright install chromium
-
-# 2. 配置环境变量并执行数据库迁移
 export ABM_EDITION=single
-export ABM_SESSION_COOKIE_SECURE=false
-export ABM_BOOTSTRAP_ADMIN_EMAIL=admin@localhost
-export ABM_BOOTSTRAP_ADMIN_PASSWORD=local-admin-password
-export ABM_CREATION_SECRET_KEY=$(python -c "import os,base64;print(base64.urlsafe_b64encode(os.urandom(32)).decode())")
-
-abm-server-migrate
-
-# 3. 启动服务（默认监听 http://0.0.0.0:18050）
-abm-server
+export ABM_DATABASE_URL="sqlite+aiosqlite:///./abm.db"
+export ABM_BOOTSTRAP_ADMIN_EMAIL="admin@example.com"
+export ABM_BOOTSTRAP_ADMIN_PASSWORD="ChangeMe-StrongPassword123!"
+export ABM_BOOTSTRAP_ADMIN_NAME="Local Owner"
+export ABM_STORAGE_BACKEND="local"
+export ABM_STORAGE_LOCAL_ROOT="./var/storage"
 ```
+
+### 2.2 启动服务
+
+```bash
+uvicorn abm_server.main:app --host 127.0.0.1 --port 18050
+```
+
+服务启动时将自动完成：
+1. 加载 `SingleUserPlugin` 并初始化数据库表结构；
+2. 若数据库中尚无管理员账号，根据 `ABM_BOOTSTRAP_ADMIN_*` 自动创建唯一活跃管理员；
+3. 初始化协调后端（默认 `InMemoryCoordinationBackend`，配置 `ABM_REDIS_URL` 时自动切换 `RedisCoordinationBackend`）；
+4. 按需启动 `ChromiumRenderPool` 常驻渲染池并在服务退出时自动回收。
 
 ---
 
-## 2. Docker Compose 部署
-
-### 2.1 本机 HTTP 模式（`localhost` / `127.0.0.1`）
-适用于在本机直接运行 Docker 并连接本机 Chrome 扩展：
-```bash
-cp .env.example .env
-# 在 .env 中填入 ABM_CREATION_SECRET_KEY
-docker compose -f docker-compose.yml -f docker-compose.local.yml up -d --build
-```
-
-### 2.2 生产 HTTPS 模式（反向代理 / Cloudflare Tunnel）
-适用于部署在私有云服务器并通过域名提供 HTTPS 访问：
-```bash
-cp .env.docker.example .env
-# 修改 .env 中的 ABM_BOOTSTRAP_ADMIN_EMAIL、ABM_BOOTSTRAP_ADMIN_PASSWORD、ABM_PUBLIC_BASE_URL 与 ABM_CREATION_SECRET_KEY
-docker compose up -d --build
-```
-> **注意**：通过反向代理访问时，请保持 `ABM_SESSION_COOKIE_SECURE=true` 并设置 `ABM_FORWARDED_ALLOW_IPS=*`。
-
----
-
-## 3. 单用户本地配额与模型配置
-
-### 3.1 配置本机大模型与生图模型
-1. 使用 `ABM_BOOTSTRAP_ADMIN_*` 账号登录 `/admin/plans`（单用户版显示为**本机模型**）。
-2. 在右侧「模型连接」点击**新增**，填入 OpenAI 兼容接口的 Base URL 与 API Key（如 DeepSeek、OpenAI、本地 Ollama / vLLM），点击**测试**验证连通性。
-3. 在左侧卡片绑定默认对话模型、备用模型与图片生成模型，点击**保存配置**。
-
-### 3.2 本地额度环境变量（`ABM_LOCAL_*`）
-单用户版不启用 SaaS 套餐限制，内容额度默认不设上限（`0` 表示不限制），也可通过环境变量自行设定护栏：
+## 3. 核心配置项参考
 
 | 环境变量 | 默认值 | 说明 |
 |---|---|---|
-| `ABM_LOCAL_GENERATIONS_PER_DAY` | `0` | 每日 AI 稿件生成次数上限（0 为不限） |
-| `ABM_LOCAL_TOKENS_PER_MONTH` | `0` | 每月内置模型 Token 上限（0 为不限） |
-| `ABM_LOCAL_IMAGES_PER_DAY` | `0` | 每日 AI 生图张数上限（0 为不限） |
-| `ABM_LOCAL_IMAGE_MAX_N` | `4` | 单次请求最大生图张数（1~4） |
-| `ABM_LOCAL_STORAGE_BYTES` | `0` | 创作媒体存储总字节上限（0 为不限） |
-| `ABM_LOCAL_RESEARCH_PAGES_PER_MONTH` | `0` | 每月选题雷达采集页数上限（0 为不限） |
-| `ABM_LOCAL_BROWSER_CONNECTIONS` | `5` | 单个 API Key 允许同时在线的浏览器数 |
-| `ABM_LOCAL_BROWSER_SESSIONS` | `3` | 单个浏览器连接允许并行的会话租约数 |
-| `ABM_LOCAL_RESERVED_PRIORITY_SLOTS` | `1` | 为发布任务预留的高优先级会话槽位数 |
+| `ABM_EDITION` | `single` | 发行版模式（`single` 或 `hosted`） |
+| `ABM_DATABASE_URL` | `sqlite+aiosqlite:///./abm.db` | 数据库连接串（生产环境推荐 PostgreSQL `postgresql+asyncpg://...`） |
+| `ABM_REDIS_URL` | 空（使用内存协调层） | 可选 Redis 地址（如 `redis://127.0.0.1:6379/0`），启用跨 Worker WebSocket 路由、分布式锁与限流 |
+| `ABM_RENDER_POOL_SIZE` | `2` | `ChromiumRenderPool` 常驻 Headless Chromium 并发 Page 槽位数 |
+| `ABM_METRICS_TOKEN` | 空 | 访问 `/metrics` Prometheus 端点的可选 Bearer Token（未配置时仅允许内网/回环 IP 或 Admin Session 访问） |
+| `ABM_LOCAL_MAX_CONNECTIONS_PER_KEY` | `3` | 单把 API Key 允许同时在线的 Chrome 扩展连接数 |
+| `ABM_LOCAL_MAX_SESSIONS_PER_CONNECTION` | `2` | 单个浏览器连接允许并行的 MCP 会话租约数 |
+| `ABM_LOCAL_DAILY_GENERATIONS` | `500` | 每日 AI 稿件生成次数上限 |
+| `ABM_LOCAL_MONTHLY_TOKENS` | `5000000` | 每月 AI Token 消耗上限 |
+| `ABM_LOCAL_DAILY_IMAGES` | `200` | 每日 AI 生图张数上限 |
+| `ABM_LOCAL_STORAGE_BYTES` | `5368709120` (5 GB) | 本地媒体与导出归档总存储空间上限 |
