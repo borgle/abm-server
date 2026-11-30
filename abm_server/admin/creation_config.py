@@ -222,12 +222,9 @@ async def delete_provider(
     provider_id: str,
 ) -> None:
     config = await load_config(session)
-    try:
-        from abm_cloud.plans import ensure_provider_unused
-    except ImportError:  # open-source build has no plans
-        ensure_provider_unused = None
-    if ensure_provider_unused is not None:
-        await ensure_provider_unused(session, provider_id)
+    from ..spi import get_edition_plugin
+
+    await get_edition_plugin("hosted").ensure_provider_unused(session, provider_id)
     before = len(config["providers"])
     config["providers"] = [item for item in config["providers"] if item.get("id") != provider_id]
     if len(config["providers"]) == before:

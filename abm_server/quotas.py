@@ -81,8 +81,8 @@ class LocalQuotaPolicy:
 
 
 def quota_policy(settings: Settings) -> QuotaPolicy:
-    if (settings.edition or "hosted").strip().lower() == "single":
-        return LocalQuotaPolicy(settings)
-    from abm_cloud.plans import PlanQuotaPolicy
+    # The SPI returns LocalQuotaPolicy for the single edition and the hosted
+    # plan policy when a hosted plugin is installed.
+    from .spi import plugin_for_settings
 
-    return PlanQuotaPolicy(settings)
+    return plugin_for_settings(settings).quota_policy(settings)

@@ -45,11 +45,9 @@ _CORE_STYLES: dict[str, dict[str, str]] = {
 
 def xhs_styles() -> dict[str, dict[str, str]]:
     styles = dict(_CORE_STYLES)
-    try:
-        from abm_cloud.plans import PRO_XHS_STYLES
-    except ImportError:
-        return styles
-    return {**styles, **PRO_XHS_STYLES}
+    from ..spi import get_edition_plugin
+
+    return {**styles, **get_edition_plugin("hosted").pro_card_styles()}
 
 
 _STYLES = xhs_styles()

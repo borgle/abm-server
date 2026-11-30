@@ -14,6 +14,7 @@ from ..admin.creation_config import find_provider
 from ..config import Settings
 from ..errors import ApiError
 from ..models import User
+from ..spi import plugin_for_settings
 
 
 def _is_single(settings: Settings) -> bool:
@@ -27,9 +28,7 @@ async def resolve_chat(
     user: User,
 ) -> tuple[dict[str, Any], str, str]:
     if not _is_single(settings):
-        from abm_cloud.plans import resolve_chat as cloud_resolve
-
-        return await cloud_resolve(session, config, user)
+        return await plugin_for_settings(settings).resolve_chat(session, config, user)
 
     local = config.get("local") or {}
     provider_id = local.get("providerId")
@@ -61,9 +60,7 @@ async def resolve_image(
     user: User,
 ) -> tuple[str, str]:
     if not _is_single(settings):
-        from abm_cloud.plans import resolve_image as cloud_resolve
-
-        return await cloud_resolve(session, config, user)
+        return await plugin_for_settings(settings).resolve_image(session, config, user)
 
     local = config.get("local") or {}
     provider_id = str(local.get("imageProviderId") or "").strip()

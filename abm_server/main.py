@@ -27,6 +27,7 @@ from .extension_gateway import ExtensionGateway
 from .logging import configure_logging
 from .mcp import McpPathMiddleware, McpService
 from .notices import NotificationService
+from .spi import plugin_for_edition
 from .storage import build_storage
 from .usage import UsageService
 from .video import VideoService
@@ -203,6 +204,11 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         )
 
     app.include_router(api_router)
+    edition_plugin = plugin_for_edition(edition)
+    app.state.edition_plugin = edition_plugin
+    edition_router = edition_plugin.api_router()
+    if edition_router is not None:
+        app.include_router(edition_router)
 
     @app.get("/favicon.ico", include_in_schema=False)
     async def favicon() -> RedirectResponse:

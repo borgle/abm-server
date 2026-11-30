@@ -7,7 +7,6 @@ tree; this module intentionally exposes capabilities, not implementations.
 
 from __future__ import annotations
 
-import importlib.util
 from dataclasses import dataclass
 
 from fastapi import Request
@@ -70,11 +69,15 @@ def resolve_edition(name: str) -> Edition:
     edition = EDITIONS.get(key)
     if edition is None:
         raise RuntimeError(f"Unknown ABM_EDITION {name!r}; expected one of {sorted(EDITIONS)}")
-    if edition.multi_user and importlib.util.find_spec("abm_cloud") is None:
-        raise RuntimeError(
-            "ABM_EDITION=hosted requires the private abm_cloud package. "
-            "The open-source build only supports ABM_EDITION=single."
-        )
+    if edition.multi_user:
+        # Imported lazily so ``editions`` can be imported from ``spi`` itself.
+        from .spi import hosted_plugin_available
+
+        if not hosted_plugin_available():
+            raise RuntimeError(
+                "ABM_EDITION=hosted requires a hosted edition plugin. "
+                "Install the private abm-cloud package (abm.edition_plugins entry point)."
+            )
     return edition
 
 

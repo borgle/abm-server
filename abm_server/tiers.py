@@ -15,11 +15,9 @@ LOCAL_TIER = "local"
 
 
 def tier_for(user: User, settings: Settings, now: datetime | None = None) -> str:
-    if (settings.edition or "hosted").strip().lower() == "single":
-        return LOCAL_TIER
-    from abm_cloud.accounts import tier_for as cloud_tier
+    from .spi import plugin_for_settings
 
-    return cloud_tier(user, now)
+    return plugin_for_settings(settings).tier_for(user, now)
 
 
 def is_pro_tier(tier: str) -> bool:

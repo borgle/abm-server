@@ -78,11 +78,9 @@ def _provider_name(provider_id: str) -> str:
 def _social_providers(settings) -> list[dict[str, object]]:
     if not settings.social_login_enabled:
         return []
-    try:
-        from abm_cloud.social import public_provider_descriptors
-    except ImportError:
-        return []
-    return public_provider_descriptors(settings)
+    from ...spi import plugin_for_settings
+
+    return plugin_for_settings(settings).social_provider_descriptors(settings)
 
 
 def _client_ip(request: Request) -> str:

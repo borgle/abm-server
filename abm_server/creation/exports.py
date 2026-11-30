@@ -22,6 +22,7 @@ from ..models import (
     utcnow,
 )
 from ..quotas import quota_policy
+from ..spi import plugin_for_settings
 from ..storage import ObjectStorage, digest, export_key, media_key
 from .layout import parse_blocks, render_wechat, wechat_themes
 from .media import storage_used
@@ -117,13 +118,11 @@ async def create_export(
 ) -> CreationExport:
     if target not in TARGETS:
         raise ApiError(422, "ABM_VALIDATION", "Unknown export target.")
-    is_single = (settings.edition or "hosted").strip().lower() == "single"
+    plugin = plugin_for_settings(settings)
     brand_label = "ABM"
-    if not is_single:
-        from abm_cloud.plans import check_theme_access, resolve_brand_label
-
-        check_theme_access(user, target=target, style_id=style_id)
-        brand_label = resolve_brand_label(user, (options or {}).get("brandLabel"))
+    if (settings.edition or "hosted").strip().lower() != "single":
+        plugin.check_theme_access(user, target=target, style_id=style_id)
+        brand_label = plugin.resolve_brand_label(user, (options or {}).get("brandLabel"))
     version = await _current_version(session, asset)
     config = await load_config(session)
     limits = await quota_policy(settings).limits(session, user, config)

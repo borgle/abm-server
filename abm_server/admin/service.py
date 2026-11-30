@@ -9,7 +9,6 @@ from __future__ import annotations
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..errors import ApiError
 from ..models import User
 
 
@@ -19,12 +18,8 @@ async def update_registration_approval(
     value: bool,
     actor: User,
 ) -> None:
-    try:
-        from abm_cloud.accounts import update_registration_approval as update
-    except ImportError as exc:
-        raise ApiError(
-            404,
-            "ABM_NOT_FOUND",
-            "Registration approval is not available on this server.",
-        ) from exc
-    await update(session, value=value, actor=actor)
+    from ..spi import get_edition_plugin
+
+    await get_edition_plugin("hosted").update_registration_approval(
+        session, value=value, actor=actor
+    )

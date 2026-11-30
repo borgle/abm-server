@@ -42,11 +42,9 @@ _INLINE_STYLES = {
 
 def wechat_themes() -> dict[str, dict[str, str]]:
     themes: dict[str, dict[str, str]] = {"default": _INLINE_STYLES}
-    try:
-        from abm_cloud.plans import PRO_WECHAT_THEMES
-    except ImportError:
-        return themes
-    return {**themes, **PRO_WECHAT_THEMES}
+    from ..spi import get_edition_plugin
+
+    return {**themes, **get_edition_plugin("hosted").pro_wechat_themes()}
 
 
 WECHAT_THEMES = wechat_themes()

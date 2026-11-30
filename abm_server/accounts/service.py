@@ -80,15 +80,9 @@ async def register_user(
     application_note: str | None,
     registration_require_approval: bool,
 ) -> User | None:
-    try:
-        from abm_cloud.accounts import register_user as provision
-    except ImportError as exc:
-        raise ApiError(
-            403,
-            "ABM_REGISTRATION_DISABLED",
-            "Registration is disabled on this server.",
-        ) from exc
-    return await provision(
+    from ..spi import get_edition_plugin
+
+    return await get_edition_plugin("hosted").register_user(
         session,
         email=email,
         password=password,
@@ -145,15 +139,9 @@ async def register_social_user(
 ) -> User:
     """Create a user from a social profile through the hosted provisioner."""
 
-    try:
-        from abm_cloud.accounts import register_social_user as provision
-    except ImportError as exc:
-        raise ApiError(
-            403,
-            "ABM_REGISTRATION_DISABLED",
-            "Social registration is disabled on this server.",
-        ) from exc
-    return await provision(
+    from ..spi import get_edition_plugin
+
+    return await get_edition_plugin("hosted").register_social_user(
         session,
         email=email,
         display_name=display_name,

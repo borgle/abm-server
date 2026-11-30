@@ -883,15 +883,9 @@ class McpService:
         args: dict[str, Any],
         auth: RuntimeAuth,
     ) -> types.CallToolResult:
-        try:
-            from abm_cloud.mcp import call_admin_tool
-        except ImportError as exc:
-            raise ApiError(
-                404,
-                "ABM_TOOL_NOT_FOUND",
-                "Administrator tools are not available on this server.",
-            ) from exc
-        return await call_admin_tool(self, name, args, auth)
+        from ..spi import plugin_for_settings
+
+        return await plugin_for_settings(self.settings).call_admin_tool(self, name, args, auth)
 
     async def _call_creation_tool(
         self,
