@@ -23,6 +23,22 @@ class ApiError(Exception):
         return self.message
 
 
+class QuotaExceededError(ApiError):
+    """A hard quota violation, optionally with structured details."""
+
+    def __init__(self, metric: str, limit: int, used: int = 0) -> None:
+        super().__init__(
+            429,
+            "ABM_QUOTA_EXCEEDED",
+            f"The {metric} quota for this plan is exhausted.",
+            retryable=True,
+            action="upgrade",
+        )
+        self.metric = metric
+        self.limit = int(limit)
+        self.used = int(used)
+
+
 def error_body(
     *,
     code: str,

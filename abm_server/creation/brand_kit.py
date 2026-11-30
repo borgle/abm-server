@@ -10,7 +10,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..errors import ApiError
 from ..models import CreationBrandKit, User, utcnow
 
-_HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+_FUNC_COLOR = re.compile(r"^(?:rgb|rgba|hsl|hsla)\([0-9.,%\s/+-]{3,64}\)$", re.IGNORECASE)
+_COLOR_NAME = re.compile(r"^[a-zA-Z]{3,24}$")
 FIELDS = (
     "brand_label",
     "accent_color",
@@ -25,6 +27,23 @@ LIMITS = {
     "xhs_cta_footer": 300,
     "wechat_signature_md": 1200,
 }
+
+
+def sanitize_css_color(value: str | None) -> str | None:
+    """Return a safe CSS color literal, or ``None`` for anything else."""
+
+    if value is None:
+        return None
+    candidate = str(value).strip()
+    if not candidate or len(candidate) > 64:
+        return None
+    if _HEX.match(candidate) or _FUNC_COLOR.match(candidate) or _COLOR_NAME.match(candidate):
+        return candidate
+    return None
+
+
+def _safe_color(value: str) -> str:
+    return sanitize_css_color(value) or ""
 
 
 def empty_brand_kit() -> dict[str, Any]:
@@ -44,7 +63,7 @@ def brand_kit_dict(kit: CreationBrandKit | None) -> dict[str, Any]:
         return empty_brand_kit()
     return {
         "brandLabel": kit.brand_label or "",
-        "accentColor": kit.accent_color or "",
+        "accentColor": _safe_color(kit.accent_color or ""),
         "tonePrompt": kit.tone_prompt or "",
         "xhsCtaFooter": kit.xhs_cta_footer or "",
         "wechatSignatureMd": kit.wechat_signature_md or "",
@@ -78,8 +97,11 @@ def _clean(payload: dict[str, Any]) -> dict[str, Any]:
                 "ABM_VALIDATION",
                 f"{field} must be at most {LIMITS[field]} characters.",
             )
-        if field == "accent_color" and value and not _HEX.match(value):
-            raise ApiError(422, "ABM_VALIDATION", "accent_color must be a #RRGGBB value.")
+        if field == "accent_color" and value:
+            sanitized = sanitize_css_color(value)
+            if sanitized is None:
+                raise ApiError(422, "ABM_VALIDATION", "accent_color must be a valid CSS color.")
+            value = sanitized
         cleaned[field] = value
     if "extras" in payload:
         extras = payload["extras"] or {}
@@ -112,8 +134,9 @@ def brand_overrides(kit: CreationBrandKit | None) -> dict[str, Any]:
     result: dict[str, Any] = {}
     if kit.brand_label:
         result["brandLabel"] = kit.brand_label
-    if kit.accent_color:
-        result["accentColor"] = kit.accent_color
+    accent = sanitize_css_color(kit.accent_color)
+    if accent:
+        result["accentColor"] = accent
     return result
 
 
@@ -123,5 +146,6 @@ __all__ = [
     "brand_overrides",
     "empty_brand_kit",
     "get_brand_kit",
+    "sanitize_css_color",
     "upsert_brand_kit",
 ]

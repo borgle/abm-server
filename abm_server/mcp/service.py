@@ -1113,7 +1113,9 @@ class McpService:
                 if user is None:
                     raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
                 try:
-                    row = await channel_service.create_channel(db, user, data)
+                    row = await channel_service.create_channel(
+                        db, user, data, settings=self.settings
+                    )
                 except ApiError as exc:
                     if exc.code != "ABM_CHANNEL_EXISTS" or not args.get("overwrite"):
                         raise

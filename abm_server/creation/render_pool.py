@@ -49,6 +49,10 @@ class ChromiumRenderPool:
         self._renders = 0
         self._lock = asyncio.Lock()
         self._closed = False
+        try:
+            self._loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._loop = None
 
     @property
     def renders(self) -> int:
@@ -57,6 +61,25 @@ class ChromiumRenderPool:
     @property
     def page_count(self) -> int:
         return len(self._pages)
+
+    def _ensure_loop(self) -> None:
+        """Rebind primitives when the pool is reused across event loops."""
+
+        loop = asyncio.get_running_loop()
+        if self._loop is loop:
+            return
+        # Semaphores and locks bind to the loop that first awaits them. Dropping
+        # the old pages is safe here: their loop is already gone, so closing
+        # them would raise. A fresh pool state avoids "bound to a different
+        # event loop" failures in tests and dev reloads.
+        self._loop = loop
+        self._slots = asyncio.Semaphore(self.concurrency)
+        self._lock = asyncio.Lock()
+        self._pages = []
+        self._renders = 0
+        self._browser = None
+        self._playwright = None
+        self._closed = False
 
     async def _ensure_browser(self) -> Any:
         if self._browser is not None:
@@ -122,6 +145,7 @@ class ChromiumRenderPool:
         width: int = 1080,
         height: int = 1440,
     ) -> list[bytes]:
+        self._ensure_loop()
         async with self._slots:
             page = await self._acquire_page()
             failed = False
@@ -194,10 +218,17 @@ async def close_render_pools() -> None:
     _POOLS.clear()
 
 
+async def close_render_pool() -> None:
+    """Lifespan-friendly alias kept for a single default pool."""
+
+    await close_render_pools()
+
+
 __all__ = [
     "ChromiumRenderPool",
     "DEFAULT_CONCURRENCY",
     "DEFAULT_MAX_RENDERS",
+    "close_render_pool",
     "close_render_pools",
     "get_render_pool",
 ]

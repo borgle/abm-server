@@ -71,11 +71,26 @@ async def resolve_model(
     return await resolve_chat(session, config, settings, user)
 
 
+def is_byok_provider(provider: dict[str, Any] | None) -> bool:
+    """A caller-supplied provider must not burn platform quota or credits."""
+
+    if not isinstance(provider, dict):
+        return False
+    return bool(provider.get("byok")) or str(provider.get("scope") or "") in {
+        "user",
+        "byok",
+    }
+
+
 async def _assert_quota(
     session: AsyncSession,
     user: User,
     limits: Limits,
     settings: Settings,
+    *,
+    credit_cost: int = 3,
+    reason: str = "ai_generation",
+    byok: bool = False,
 ) -> None:
     daily_limit = limits.generations_per_day
     if daily_limit:
@@ -93,8 +108,11 @@ async def _assert_quota(
                 session,
                 user,
                 kind="generation",
+                amount=max(1, int(credit_cost)),
                 reference=f"generation:{uuid4().hex}",
                 plan_remaining=0,
+                byok=byok,
+                note=reason,
                 code="ABM_CREATION_GENERATION_LIMIT",
                 message="The daily generation limit for this plan is reached.",
             )
@@ -118,9 +136,11 @@ async def _assert_quota(
                 session,
                 user,
                 kind="token",
-                amount=1,
+                amount=max(1, int(credit_cost)),
                 reference=f"token:{uuid4().hex}",
                 plan_remaining=0,
+                byok=byok,
+                note=reason,
                 code="ABM_CREATION_TOKEN_QUOTA",
                 message="The monthly token quota for this plan is exhausted.",
             )
@@ -236,7 +256,15 @@ async def generate_draft(
 
     provider, model, fallback_model = await resolve_model(session, config, settings, user)
     limits = await quota_policy(settings).limits(session, user, config)
-    await _assert_quota(session, user, limits, settings)
+    await _assert_quota(
+        session,
+        user,
+        limits,
+        settings,
+        credit_cost=3,
+        reason="ai_generation",
+        byok=is_byok_provider(provider),
+    )
 
     if asset_id:
         asset = await get_asset(session, user.id, asset_id)
@@ -415,7 +443,15 @@ async def repurpose_draft(
 
     provider, model, fallback_model = await resolve_model(session, config, settings, user)
     limits = await quota_policy(settings).limits(session, user, config)
-    await _assert_quota(session, user, limits, settings)
+    await _assert_quota(
+        session,
+        user,
+        limits,
+        settings,
+        credit_cost=3,
+        reason="ai_repurpose",
+        byok=is_byok_provider(provider),
+    )
 
     raw_text = (content_md or "").strip()
     source_title = (title or "").strip()

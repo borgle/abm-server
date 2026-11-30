@@ -6,6 +6,7 @@ import io
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -167,7 +168,24 @@ async def assert_image_quota(
     limits: Limits,
     *,
     incoming_bytes: int,
+    settings: Settings | None = None,
+    requested: int = 1,
+    byok: bool = False,
 ) -> None:
+    storage_limit = limits.storage_bytes
+    if storage_limit:
+        used_bytes = await storage_used(session, user.id)
+        if used_bytes + incoming_bytes > storage_limit:
+            raise ApiError(
+                413,
+                "ABM_CREATION_STORAGE_FULL",
+                "The asset storage for this plan is full.",
+                retryable=False,
+                action="upgrade",
+            )
+    if incoming_bytes > 0:
+        return
+
     daily_limit = limits.images_per_day
     if daily_limit:
         used = await session.scalar(
@@ -180,25 +198,32 @@ async def assert_image_quota(
             )
         )
         if int(used or 0) >= daily_limit:
-            raise ApiError(
-                429,
-                "ABM_CREATION_IMAGE_QUOTA",
-                "The daily image generation limit for this plan is reached.",
-                retryable=True,
-                action="upgrade",
-            )
+            charged = False
+            if settings is not None and not byok:
+                from ..spi import hosted_plugin_available, plugin_for_settings
 
-    storage_limit = limits.storage_bytes
-    if storage_limit:
-        used_bytes = await storage_used(session, user.id)
-        if used_bytes + incoming_bytes > storage_limit:
-            raise ApiError(
-                413,
-                "ABM_CREATION_STORAGE_FULL",
-                "The asset storage for this plan is full.",
-                retryable=False,
-                action="upgrade",
-            )
+                if hosted_plugin_available():
+                    await plugin_for_settings(settings).consume_quota_or_credits(
+                        session,
+                        user,
+                        kind="image",
+                        amount=max(1, int(requested)) * 10,
+                        reference=f"image:{uuid4().hex}",
+                        plan_remaining=0,
+                        byok=False,
+                        note="ai_image",
+                        code="ABM_CREATION_IMAGE_QUOTA",
+                        message="The daily image generation limit for this plan is reached.",
+                    )
+                    charged = True
+            if not charged:
+                raise ApiError(
+                    429,
+                    "ABM_CREATION_IMAGE_QUOTA",
+                    "The daily image generation limit for this plan is reached.",
+                    retryable=True,
+                    action="upgrade",
+                )
 
 
 def media_dict(media: CreationMedia, *, base_url: str = "") -> dict[str, Any]:
@@ -302,7 +327,22 @@ async def generate_media(
     if not clean_prompt:
         raise ApiError(422, "ABM_VALIDATION", "Prompt must not be empty.")
 
-    await assert_image_quota(session, user, limits, incoming_bytes=0)
+    provider_config = next(
+        (item for item in config.get("providers", []) if item.get("id") == target.provider_id),
+        None,
+    )
+    byok = bool(provider_config and (
+        provider_config.get("byok") or provider_config.get("scope") in {"user", "byok"}
+    ))
+    await assert_image_quota(
+        session,
+        user,
+        limits,
+        incoming_bytes=0,
+        settings=settings,
+        requested=requested,
+        byok=byok,
+    )
 
     result = await target.provider.generate(
         prompt=clean_prompt,
@@ -348,7 +388,15 @@ async def generate_media(
         new_bytes += len(payload_bytes)
 
     if pending:
-        await assert_image_quota(session, user, limits, incoming_bytes=new_bytes)
+        await assert_image_quota(
+            session,
+            user,
+            limits,
+            incoming_bytes=new_bytes,
+            settings=settings,
+            requested=requested,
+            byok=byok,
+        )
 
     for data, mime, width, height, sha in pending:
         suffix = MIME_SUFFIX[mime]

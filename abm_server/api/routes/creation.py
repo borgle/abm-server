@@ -394,11 +394,14 @@ async def list_channels_route(
 
 @router.post("/channels", status_code=201)
 async def create_channel_route(
+    request: Request,
     payload: dict = Body(...),
     auth: AuthContext = Depends(require_csrf),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
-    row = await channel_service.create_channel(db, auth.user, payload)
+    row = await channel_service.create_channel(
+        db, auth.user, payload, settings=request.app.state.settings
+    )
     await db.commit()
     return {"ok": True, "channel": channel_service.public_channel(
         channel_service.manifest_from_row(row), custom=True
@@ -407,13 +410,20 @@ async def create_channel_route(
 
 @router.post("/channels/import", status_code=201)
 async def import_channel_route(
+    request: Request,
     payload: dict = Body(...),
     auth: AuthContext = Depends(require_csrf),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     data = payload.get("channel") if isinstance(payload.get("channel"), dict) else payload
     overwrite = bool(payload.get("overwrite", False))
-    row = await channel_service.import_channel(db, auth.user, data, overwrite=overwrite)
+    row = await channel_service.import_channel(
+        db,
+        auth.user,
+        data,
+        overwrite=overwrite,
+        settings=request.app.state.settings,
+    )
     await db.commit()
     return {"ok": True, "channel": channel_service.public_channel(
         channel_service.manifest_from_row(row), custom=True

@@ -10,10 +10,10 @@ from __future__ import annotations
 import json
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ...errors import ApiError
+from ...errors import ApiError, QuotaExceededError
 from ...models import CreationChannel, User, utcnow
 from .manifest import ChannelManifest, ChannelValidationError
 from .registry import get_registry
@@ -96,10 +96,40 @@ async def resolve_channel(
     return manifest_from_row(row)
 
 
+async def custom_channel_count(session: AsyncSession, user_id: str) -> int:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(CreationChannel)
+        .where(CreationChannel.user_id == user_id)
+    )
+    return int(count or 0)
+
+
+async def assert_custom_channel_capacity(
+    session: AsyncSession,
+    user: User,
+    settings: Any,
+) -> None:
+    """Reject a new custom channel when the plan limit is already used."""
+
+    from ...spi import plugin_for_settings
+
+    if settings is None:
+        return
+    limit = await plugin_for_settings(settings).custom_channels_limit(session, user)
+    if limit is None:
+        return
+    used = await custom_channel_count(session, user.id)
+    if used >= int(limit):
+        raise QuotaExceededError("custom_channels", int(limit), used)
+
+
 async def create_channel(
     session: AsyncSession,
     user: User,
     payload: dict[str, Any],
+    *,
+    settings: Any = None,
 ) -> CreationChannel:
     data = _normalize(dict(payload))
     try:
@@ -115,6 +145,7 @@ async def create_channel(
     existing = await _user_channel(session, user.id, manifest.id)
     if existing is not None:
         raise ApiError(409, "ABM_CHANNEL_EXISTS", "Channel already exists.")
+    await assert_custom_channel_capacity(session, user, settings)
     encoded = json.dumps(manifest.to_dict(), ensure_ascii=False)
     if len(encoded.encode("utf-8")) > MAX_MANIFEST_BYTES:
         raise ApiError(413, "ABM_CHANNEL_TOO_LARGE", "Channel manifest is too large.")
@@ -189,6 +220,7 @@ async def import_channel(
     payload: dict[str, Any],
     *,
     overwrite: bool = False,
+    settings: Any = None,
 ) -> CreationChannel:
     data = _normalize(dict(payload))
     registry = get_registry()
@@ -204,7 +236,7 @@ async def import_channel(
         raise ApiError(409, "ABM_CHANNEL_EXISTS", "Channel already exists.")
     if existing is not None:
         return await update_channel(session, user, manifest_id, data)
-    return await create_channel(session, user, data)
+    return await create_channel(session, user, data, settings=settings)
 
 
 async def user_manifests(session: AsyncSession, user: User) -> list[ChannelManifest]:
@@ -219,6 +251,8 @@ async def user_manifests(session: AsyncSession, user: User) -> list[ChannelManif
 
 __all__ = [
     "EXPORT_SCHEMA",
+    "assert_custom_channel_capacity",
+    "custom_channel_count",
     "create_channel",
     "delete_channel",
     "export_channel",

@@ -8,6 +8,7 @@ render latency and token usage.
 
 from __future__ import annotations
 
+import ipaddress
 import threading
 from collections import defaultdict
 from typing import Any
@@ -95,6 +96,24 @@ class MetricsRegistry:
 
 
 METRICS = MetricsRegistry()
+
+
+def metrics_host_allowed(host: str | None) -> bool:
+    """Loopback, private and local test-client hosts may scrape metrics."""
+
+    candidate = (host or "").strip().strip("[]").lower()
+    if not candidate:
+        return False
+    if candidate in {"localhost", "testclient"}:
+        return True
+    try:
+        address = ipaddress.ip_address(candidate)
+    except ValueError:
+        return False
+    if address.is_loopback or address.is_private or address.is_link_local:
+        return True
+    mapped = getattr(address, "ipv4_mapped", None)
+    return bool(mapped and (mapped.is_loopback or mapped.is_private))
 
 
 def metrics_payload() -> str:

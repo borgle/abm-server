@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hmac
 import logging
 from contextlib import asynccontextmanager, suppress
 from pathlib import Path
@@ -13,9 +14,10 @@ from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
 from . import __version__
-from .accounts import cleanup_account_sessions, initialize_identity_state
+from .accounts import cleanup_account_sessions, find_session_by_token, initialize_identity_state
 from .admin.system_config import apply_overrides, capture_base, load_overrides
 from .api import api_router
+from .auth.dependencies import SESSION_COOKIE
 from .concurrency import KeyedLockPool, SlidingWindowLimiter
 from .config import Settings, get_settings
 from .coordination import build_coordination
@@ -23,12 +25,13 @@ from .creation.research.runner import ResearchRunner
 from .database import Database
 from .editions import resolve_edition
 from .email import EmailService
-from .errors import install_error_handlers
+from .errors import ApiError, install_error_handlers
 from .extension_gateway import ExtensionGateway
 from .logging import configure_logging
 from .mcp import McpPathMiddleware, McpService
+from .models import UserRole, UserStatus
 from .notices import NotificationService
-from .observability import metrics_payload
+from .observability import metrics_host_allowed, metrics_payload
 from .spi import plugin_for_edition
 from .storage import build_storage
 from .usage import UsageService
@@ -36,6 +39,22 @@ from .video import VideoService
 from .web import router as web_router
 
 logger = logging.getLogger(__name__)
+
+
+async def _admin_cookie_session(request: Request) -> bool:
+    token = request.cookies.get(SESSION_COOKIE)
+    if not token:
+        return False
+    database: Database = request.app.state.database
+    async with database.sessions() as session:
+        try:
+            account_session = await find_session_by_token(session, token)
+        except Exception:
+            return False
+    if account_session is None or account_session.revoked_at is not None:
+        return False
+    user = account_session.user
+    return user.role == UserRole.ADMIN and user.status == UserStatus.ACTIVE
 
 
 class _RevalidatingStaticFiles(StaticFiles):
@@ -129,6 +148,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 await video_service.shutdown()
                 await extension_gateway.shutdown()
                 await coordination.stop()
+                from .creation.render_pool import close_render_pool
+
+                await close_render_pool()
         await app_database.dispose()
 
     app = FastAPI(
@@ -182,9 +204,20 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         }
 
     @app.get("/metrics", tags=["system"], include_in_schema=False)
-    async def metrics() -> PlainTextResponse:
+    async def metrics(request: Request) -> PlainTextResponse:
         if not app_settings.metrics_enabled:
             return PlainTextResponse("metrics disabled\n", status_code=404)
+        host = request.client.host if request.client else None
+        allowed = metrics_host_allowed(host)
+        if not allowed and app_settings.metrics_token:
+            header = request.headers.get("authorization", "")
+            if header.lower().startswith("bearer "):
+                provided = header.split(" ", 1)[1].strip()
+                allowed = hmac.compare_digest(provided, app_settings.metrics_token)
+        if not allowed:
+            allowed = await _admin_cookie_session(request)
+        if not allowed:
+            raise ApiError(403, "ABM_FORBIDDEN", "Metrics access is restricted.")
         return PlainTextResponse(metrics_payload(), media_type="text/plain; version=0.0.4")
 
     @app.get("/readyz", tags=["system"])

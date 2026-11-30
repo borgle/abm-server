@@ -121,6 +121,7 @@ class Settings(BaseSettings):
     redis_url: str = ""
     redis_prefix: str = "abm"
     metrics_enabled: bool = True
+    metrics_token: str | None = None
     video_staging_backend: str = "local"
     video_staging_prefix: str = "video-staging"
 

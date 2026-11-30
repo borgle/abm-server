@@ -144,6 +144,11 @@ class EditionPlugin:
             action="contact_admin",
         )
 
+    async def custom_channels_limit(self, session: Any, user: Any) -> int | None:
+        """Maximum user-defined channels, or ``None`` for unlimited."""
+
+        return None
+
     # --- Commercial billing hooks (used by abm-cloud routes/tests) ----------
     async def consume_quota_or_credits(
         self,

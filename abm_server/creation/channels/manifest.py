@@ -11,6 +11,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import urlparse
 
 _SLUG = re.compile(r"^[a-z][a-z0-9_]{1,63}$")
 RENDERERS = ("paged_cards", "inline_html", "structured_text", "storyboard_script")
@@ -26,6 +27,17 @@ ACTIONS = (
 
 class ChannelValidationError(ValueError):
     """Raised when an imported channel manifest is malformed."""
+
+
+def validate_http_url(value: str) -> str:
+    """Allow only absolute http(s) URLs; reject javascript/file/data schemes."""
+
+    if not value:
+        return ""
+    parsed = urlparse(value)
+    if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
+        raise ChannelValidationError("entry_url must be a valid http/https URL")
+    return value
 
 
 def _int(value: Any, default: int, *, minimum: int = 0, maximum: int = 100_000) -> int:
@@ -156,13 +168,16 @@ class PublishPlaybook:
     clipboard_fallback: bool = True
     success_selectors: list[str] = field(default_factory=list)
 
+    def validate(self) -> None:
+        validate_http_url(self.editor_url)
+
     @classmethod
     def from_dict(cls, data: dict[str, Any] | None) -> PublishPlaybook:
         data = data or {}
         raw_steps = data.get("steps") or []
         if not isinstance(raw_steps, list):
             raise ChannelValidationError("publish.steps must be a list.")
-        return cls(
+        playbook = cls(
             editor_url=str(data.get("editorUrl", data.get("editor_url")) or "")[:1024],
             steps=[PlaybookStep.from_dict(item) for item in raw_steps],
             clipboard_fallback=bool(
@@ -173,6 +188,8 @@ class PublishPlaybook:
                 for item in (data.get("successSelectors", data.get("success_selectors")) or [])
             ],
         )
+        playbook.validate()
+        return playbook
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -204,6 +221,7 @@ class ChannelManifest:
             raise ChannelValidationError("Channel name is required.")
         if self.render.renderer not in RENDERERS:
             raise ChannelValidationError(f"Unknown renderer {self.render.renderer!r}.")
+        self.publish.validate()
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -247,4 +265,5 @@ __all__ = [
     "PlaybookStep",
     "PublishPlaybook",
     "RenderSpec",
+    "validate_http_url",
 ]

@@ -198,7 +198,7 @@ class RedisCoordinationBackend:
         async with self._redis.pipeline(transaction=True) as pipe:
             pipe.zremrangebyscore(redis_key, 0, now - window_seconds)
             pipe.zcard(redis_key)
-            pipe.zadd(redis_key, {str(now): now})
+            pipe.zadd(redis_key, {f"{now}:{uuid4().hex}": now})
             pipe.expire(redis_key, window_seconds + 1)
             results = await pipe.execute()
         return int(results[1]) < limit

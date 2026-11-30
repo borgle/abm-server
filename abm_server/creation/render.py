@@ -335,6 +335,14 @@ async def render_cards(
 ) -> list[bytes]:
     if document.style_id not in xhs_styles():
         document.style_id = "xhs-paper"
+    from .brand_kit import sanitize_css_color
+
+    safe_vars: dict[str, str] = {}
+    for key, value in (document.css_vars or {}).items():
+        safe = sanitize_css_color(str(value))
+        if safe is not None:
+            safe_vars[str(key)] = safe
+    document.css_vars = safe_vars
     from .render_pool import get_render_pool
 
     html = _card_html(document)

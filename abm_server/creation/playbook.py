@@ -122,7 +122,7 @@ def _step_from_dict(data: dict[str, Any]) -> PlaybookStep:
 
 def _apply_override(playbook: PublishPlaybook, override: dict[str, Any]) -> PublishPlaybook:
     steps = override.get("steps")
-    return PublishPlaybook(
+    merged = PublishPlaybook(
         editor_url=str(
             override.get("editorUrl")
             or override.get("editor_url")
@@ -136,6 +136,8 @@ def _apply_override(playbook: PublishPlaybook, override: dict[str, Any]) -> Publ
         clipboard_fallback=bool(override.get("clipboardFallback", playbook.clipboard_fallback)),
         success_selectors=list(override.get("successSelectors") or playbook.success_selectors),
     )
+    merged.validate()
+    return merged
 
 
 async def load_playbook_overrides(session: AsyncSession) -> dict[str, dict[str, Any]]:
@@ -169,6 +171,7 @@ class PlaybookRunner:
             override = overrides.get(manifest.id)
             if isinstance(override, dict):
                 playbook = _apply_override(playbook, override)
+        playbook.validate()
         run = PlaybookRun(channel_id=manifest.id)
         steps = list(playbook.steps)
         if playbook.editor_url and not any(step.action == "navigate" for step in steps):
