@@ -1,0 +1,26 @@
+{
+  "name": "abm-server",
+  "build": {
+    "type": "dockerfile",
+    "dockerfile": "Dockerfile"
+  },
+  "run": {
+    "command": "uvicorn abm_server.main:app --host 0.0.0.0 --port ${PORT:-8080}",
+    "healthcheck": {
+      "path": "/healthz",
+      "interval": 30,
+      "timeout": 10
+    }
+  },
+  "env": {
+    "ABM_EDITION": "single",
+    "ABM_DATABASE_URL": "sqlite+aiosqlite:////data/abm.db",
+    "ABM_MEDIA_ROOT": "/data/media"
+  },
+  "volumes": [
+    {
+      "name": "abm-data",
+      "mountPath": "/data"
+    }
+  ]
+}

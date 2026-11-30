@@ -267,6 +267,28 @@ class CreationRepurposeRequest(BaseModel):
     brief: dict = Field(default_factory=dict)
 
 
+class CreationBrandKitUpdate(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+    brand_label: str | None = Field(default=None, max_length=32)
+    accent_color: str | None = Field(default=None, max_length=7)
+    tone_prompt: str | None = Field(default=None, max_length=600)
+    xhs_cta_footer: str | None = Field(default=None, max_length=300)
+    wechat_signature_md: str | None = Field(default=None, max_length=1200)
+    extras: dict | None = None
+
+
+class CreationBatchRepurposeRequest(BaseModel):
+    model_config = ConfigDict(populate_by_name=True, alias_generator=to_camel)
+
+    channel_ids: list[str] = Field(default_factory=list, max_length=16)
+    content_md: str | None = Field(default=None, max_length=500_000)
+    source_asset_id: str | None = None
+    project_id: str | None = None
+    title: str | None = Field(default=None, max_length=200)
+    brief: dict = Field(default_factory=dict)
+
+
 class CreationMediaGenerateRequest(BaseModel):
     kind: str = Field(default="cover", max_length=16)
     platform: str = Field(default="master", max_length=32)

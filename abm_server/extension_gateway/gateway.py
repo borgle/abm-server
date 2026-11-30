@@ -13,7 +13,9 @@ from fastapi import WebSocket
 from starlette.websockets import WebSocketState
 
 from ..config import Settings
+from ..coordination import CoordinationBackend, PeerRoute
 from ..database import Database
+from ..observability import METRICS
 from ..quotas import quota_policy
 from .protocol import (
     SessionError,
@@ -95,9 +97,15 @@ class ConnectionLease:
 
 
 class ExtensionGateway:
-    def __init__(self, database: Database, settings: Settings):
+    def __init__(
+        self,
+        database: Database,
+        settings: Settings,
+        coordination: CoordinationBackend | None = None,
+    ):
         self.database = database
         self.settings = settings
+        self.coordination = coordination
         self._connections: dict[str, GatewayPeer] = {}
         self._key_connections: dict[str, set[str]] = {}
         self._pending: dict[str, PendingCall] = {}
@@ -107,6 +115,44 @@ class ExtensionGateway:
         self._browser_limit_cache: dict[str, tuple[float, tuple[int, int, int]]] = {}
         self._quota_policy = quota_policy(settings)
         self._state_lock = asyncio.Lock()
+        if coordination is not None:
+            self.configure_coordination(coordination)
+
+    def configure_coordination(self, backend: CoordinationBackend) -> None:
+        self.coordination = backend
+        backend.set_handlers(
+            on_tool=self._handle_remote_tool,
+            on_disconnect=self._handle_remote_disconnect,
+        )
+
+    async def _handle_remote_tool(
+        self,
+        *,
+        connection_id: str,
+        name: str,
+        arguments: dict[str, Any],
+        context: dict[str, Any],
+        timeout_ms: int | None,
+    ) -> dict[str, Any]:
+        return await self.call_tool(
+            connection_id=connection_id,
+            name=name,
+            arguments=arguments,
+            context=context,
+            timeout_ms=timeout_ms,
+            allow_remote=False,
+        )
+
+    async def _handle_remote_disconnect(self, user_id: str) -> None:
+        await self.close_for_user(
+            user_id,
+            SessionError(
+                "ABM_CONNECTION_DISABLED",
+                "This account was disconnected by an administrator.",
+                1000,
+            ),
+            broadcast=False,
+        )
 
     @staticmethod
     def connection_id_for(api_key_id: str, browser_id: str | None) -> str:
@@ -172,6 +218,17 @@ class ExtensionGateway:
                     1000,
                 ),
             )
+        if self.coordination is not None:
+            await self.coordination.register_peer(
+                PeerRoute(
+                    connection_id=peer.connection_id,
+                    user_id=peer.user_id,
+                    api_key_id=peer.api_key_id,
+                    node_id=self.coordination.node_id,
+                )
+            )
+        METRICS.set_gauge("abm_gateway_connections", len(self._connections))
+        METRICS.set_gauge("abm_gateway_leases", len(self._leases))
         return previous
 
     async def unregister(self, peer: GatewayPeer) -> None:
@@ -185,6 +242,10 @@ class ExtensionGateway:
                         self._key_connections.pop(peer.api_key_id, None)
                 self._release_connection_leases(peer.connection_id)
         peer.active = False
+        if self.coordination is not None:
+            await self.coordination.unregister_peer(peer.connection_id)
+        METRICS.set_gauge("abm_gateway_connections", len(self._connections))
+        METRICS.set_gauge("abm_gateway_leases", len(self._leases))
         await self.reject_pending_for_connection(
             peer.connection_id,
             GatewayCallError(
@@ -491,10 +552,18 @@ class ExtensionGateway:
             await self.close_peer(peer, error)
         return bool(peers)
 
-    async def close_for_user(self, user_id: str, error: SessionError) -> int:
+    async def close_for_user(
+        self,
+        user_id: str,
+        error: SessionError,
+        *,
+        broadcast: bool = True,
+    ) -> int:
         peers = [peer for peer in self._connections.values() if peer.user_id == user_id]
         for peer in peers:
             await self.close_peer(peer, error)
+        if broadcast and self.coordination is not None:
+            await self.coordination.broadcast_disconnect(user_id)
         return len(peers)
 
     async def reject_pending_for_key(
@@ -540,10 +609,30 @@ class ExtensionGateway:
         arguments: dict[str, Any],
         context: dict[str, Any] | None = None,
         timeout_ms: int | None = None,
+        allow_remote: bool = True,
     ) -> dict[str, Any]:
         peer = self.get_peer(connection_id or api_key_id or "")
         if peer is None and api_key_id is not None:
             peer = self.get_peer(api_key_id)
+        if (peer is None or not peer.active) and allow_remote and self.coordination is not None:
+            try:
+                remote = await self.coordination.invoke_tool(
+                    connection_id=connection_id,
+                    api_key_id=api_key_id,
+                    name=name,
+                    arguments=arguments,
+                    context=context,
+                    timeout_ms=timeout_ms,
+                )
+            except Exception as exc:  # noqa: BLE001 - transport boundary
+                raise GatewayCallError(
+                    str(getattr(exc, "code", "ABM_COORDINATION_ERROR")),
+                    str(exc),
+                    retryable=True,
+                    action="retry",
+                ) from exc
+            if remote is not None:
+                return remote
         if peer is None or not peer.active:
             raise GatewayCallError(
                 "ABM_EXTENSION_OFFLINE",

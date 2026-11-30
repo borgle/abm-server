@@ -8,11 +8,9 @@ CJK line breaking correctly.
 
 from __future__ import annotations
 
-import asyncio
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any
 
-from ..errors import ApiError
 from .layout import Block
 
 _CORE_STYLES: dict[str, dict[str, str]] = {
@@ -53,16 +51,6 @@ def xhs_styles() -> dict[str, dict[str, str]]:
 _STYLES = xhs_styles()
 _ALLOWED_STYLES = set(_STYLES)
 
-_SEMAPHORE: asyncio.Semaphore | None = None
-
-
-def _semaphore() -> asyncio.Semaphore:
-    global _SEMAPHORE
-    if _SEMAPHORE is None:
-        _SEMAPHORE = asyncio.Semaphore(1)
-    return _SEMAPHORE
-
-
 @dataclass(slots=True)
 class CardDocument:
     title: str
@@ -73,6 +61,9 @@ class CardDocument:
     show_page_number: bool = True
     cover_image: str = ""
     brand_label: str = "ABM"
+    width: int = 1080
+    height: int = 1440
+    css_vars: dict[str, str] = field(default_factory=dict)
 
 
 def _block_json(block: Block) -> dict[str, Any]:
@@ -92,6 +83,12 @@ def _block_json(block: Block) -> dict[str, Any]:
 def _card_html(document: CardDocument) -> str:
     styles = xhs_styles()
     theme = styles.get(document.style_id, styles["xhs-paper"])
+    card_w = max(64, int(document.width or 1080))
+    card_h = max(64, int(document.height or 1440))
+    side = max(24, round(card_w * 0.076))
+    top = max(24, round(card_h * 0.058))
+    bottom = max(18, round(card_h * 0.046))
+    heading = max(36, round(card_w * 0.081))
     payload = {
         "title": document.title,
         "subtitle": document.subtitle,
@@ -102,6 +99,9 @@ def _card_html(document: CardDocument) -> str:
         "showPageNumber": document.show_page_number,
         "coverImage": document.cover_image,
         "brandLabel": document.brand_label,
+        "width": document.width,
+        "height": document.height,
+        "cssVars": document.css_vars,
     }
     import json
 
@@ -113,7 +113,7 @@ def _card_html(document: CardDocument) -> str:
 html, body {{ margin: 0; padding: 0; background: #e9e9e1; }}
 body {{ font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif; }}
 .card {{
-  width: 1080px; height: 1440px; padding: 84px 82px 66px;
+  width: {card_w}px; height: {card_h}px; padding: {top}px {side}px {bottom}px;
   background: var(--bg); color: var(--ink);
   display: flex; flex-direction: column; position: relative; overflow: hidden;
   margin: 0 auto;
@@ -170,7 +170,7 @@ body {{ font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui
   display: flex; justify-content: space-between; align-items: center;
   font-size: 22px; color: var(--muted); padding-top: 18px;
 }}
-.cover .headline {{ font-size: 88px; }}
+.cover .headline {{ font-size: {heading}px; }}
 .cover .content {{ display: flex; flex-direction: column; justify-content: flex-start; }}
 .cover .cover-image {{
   margin-top: 40px; border-radius: 22px; overflow: hidden;
@@ -188,10 +188,14 @@ body {{ font-family: "Noto Sans SC", "Microsoft YaHei", "PingFang SC", system-ui
 const doc = {data};
 const stage = document.getElementById('stage');
 const theme = doc.theme;
-const MAX_PAGE = 1440;
+const MAX_PAGE = doc.height;
 function styleVars() {{
-  return `--bg:${{theme.bg}};--ink:${{theme.ink}};--muted:${{theme.muted}};` +
+  let vars = `--bg:${{theme.bg}};--ink:${{theme.ink}};--muted:${{theme.muted}};` +
     `--accent:${{theme.accent}};--line:${{theme.line}};--panel:${{theme.panel}};`;
+  for (const [key, value] of Object.entries(doc.cssVars || {{}})) {{
+    vars += `--${{key}}:${{value}};`;
+  }}
+  return vars;
 }}
 function el(tag, html, cls) {{
   const node = document.createElement(tag);
@@ -323,52 +327,20 @@ window.__ABM_CARDS_READY__ = true;
 </script></body></html>"""
 
 
-async def render_cards(document: CardDocument, *, no_sandbox: bool = False) -> list[bytes]:
+async def render_cards(
+    document: CardDocument,
+    *,
+    no_sandbox: bool = False,
+    concurrency: int | None = None,
+) -> list[bytes]:
     if document.style_id not in xhs_styles():
         document.style_id = "xhs-paper"
-    try:
-        from playwright.async_api import async_playwright
-    except ImportError as exc:  # pragma: no cover - optional dependency
-        raise ApiError(
-            503,
-            "ABM_CREATION_RENDER_UNAVAILABLE",
-            "Card rendering needs the optional render extras (playwright).",
-            retryable=False,
-            action="contact_admin",
-        ) from exc
+    from .render_pool import get_render_pool
 
     html = _card_html(document)
-    async with _semaphore():
-        try:
-            async with async_playwright() as playwright:
-                launch_args = []
-                if no_sandbox:
-                    launch_args.append("--no-sandbox")
-                browser = await playwright.chromium.launch(headless=True, args=launch_args)
-                try:
-                    page = await browser.new_page(
-                        viewport={"width": 1080, "height": 1440},
-                        device_scale_factor=1,
-                    )
-                    await page.set_content(html, wait_until="load")
-                    await page.wait_for_function(
-                        "window.__ABM_CARDS_READY__ === true", timeout=15000
-                    )
-                    count = await page.locator(".card").count()
-                    shots: list[bytes] = []
-                    for index in range(count):
-                        element = page.locator(".card").nth(index)
-                        shots.append(await element.screenshot(type="png"))
-                    return shots
-                finally:
-                    await browser.close()
-        except ApiError:
-            raise
-        except Exception as exc:  # noqa: BLE001
-            raise ApiError(
-                503,
-                "ABM_CREATION_RENDER_UNAVAILABLE",
-                f"Card rendering failed: {exc}",
-                retryable=True,
-                action="retry",
-            ) from exc
+    pool = get_render_pool(no_sandbox=no_sandbox, concurrency=concurrency)
+    return await pool.render(
+        html,
+        width=int(document.width or 1080),
+        height=int(document.height or 1440),
+    )

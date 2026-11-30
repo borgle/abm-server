@@ -115,6 +115,14 @@ class Settings(BaseSettings):
     s3_use_ssl: bool = False
     s3_auto_create_bucket: bool = True
     render_no_sandbox: bool = False
+    render_concurrency: int = Field(default=4, ge=1, le=32)
+    coordination_backend: str = "memory"
+    coordination_channel: str = "abm:coordination"
+    redis_url: str = ""
+    redis_prefix: str = "abm"
+    metrics_enabled: bool = True
+    video_staging_backend: str = "local"
+    video_staging_prefix: str = "video-staging"
 
     def ensure_sqlite_directory(self) -> None:
         url = make_url(self.database_url)

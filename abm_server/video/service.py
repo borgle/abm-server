@@ -18,6 +18,7 @@ import httpx
 
 from ..config import Settings
 from ..extension_gateway import ExtensionGateway, GatewayCallError
+from ..storage import ObjectStorage, StorageError
 
 logger = logging.getLogger(__name__)
 
@@ -115,9 +116,15 @@ def _serve_content_type(file_type: str) -> str:
 
 
 class VideoService:
-    def __init__(self, gateway: ExtensionGateway, settings: Settings):
+    def __init__(
+        self,
+        gateway: ExtensionGateway,
+        settings: Settings,
+        storage: ObjectStorage | None = None,
+    ):
         self.gateway = gateway
         self.settings = settings
+        self.storage = storage if settings.video_staging_backend == "object" else None
         self._jobs: dict[str, VideoJob] = {}
         self._bridge_tokens: dict[str, BridgeToken] = {}
         self._lock = asyncio.Lock()
@@ -174,6 +181,34 @@ class VideoService:
 
     def _temp_path(self, job_id: str) -> str:
         return str(self._temp_dir() / f"{job_id}.bin")
+
+    def _staging_key(self, job_id: str) -> str:
+        prefix = self.settings.video_staging_prefix.strip().strip("/") or "video-staging"
+        return f"{prefix}/{job_id}.bin"
+
+    async def _mirror_to_storage(self, job_id: str, path: str | None) -> None:
+        if self.storage is None or not path:
+            return
+        try:
+            data = await asyncio.to_thread(Path(path).read_bytes)
+            await self.storage.put(
+                self._staging_key(job_id), data, content_type="application/octet-stream"
+            )
+        except (OSError, StorageError):
+            logger.warning("Could not mirror video %s to object storage", job_id, exc_info=True)
+
+    async def _ensure_local(self, job: VideoJob) -> None:
+        if job.path and Path(job.path).exists():
+            return
+        if self.storage is None:
+            return
+        try:
+            data = await self.storage.get(self._staging_key(job.id))
+        except StorageError:
+            return
+        path = self._temp_path(job.id)
+        await asyncio.to_thread(Path(path).write_bytes, data)
+        job.path = path
 
     def _cleanup_path(self, path: str | None) -> None:
         if not path:
@@ -407,6 +442,7 @@ class VideoService:
             else:
                 raise VideoError("ABM_VIDEO_EMPTY", "Provide either base64 data or a URL.")
 
+            await self._mirror_to_storage(job_id, path)
             job = VideoJob(
                 id=job_id,
                 api_key_id=api_key_id,
@@ -573,6 +609,7 @@ class VideoService:
             raise VideoError("ABM_VIDEO_JOB_NOT_FOUND", "Video job not found.", status_code=404)
         if index < 0 or index >= job.total_chunks:
             raise VideoError("ABM_VIDEO_JOB_NOT_FOUND", "Video chunk not found.", status_code=404)
+        await self._ensure_local(job)
         if job.path is None:
             raise VideoError(
                 "ABM_VIDEO_EXPIRED", "Video content has been released.", status_code=410
@@ -617,6 +654,7 @@ class VideoService:
             raise VideoError("ABM_VIDEO_JOB_NOT_FOUND", "Video not found.", status_code=404)
         if not token or not secrets.compare_digest(token, job.token):
             raise VideoError("ABM_VIDEO_TOKEN_INVALID", "Invalid download token.", status_code=403)
+        await self._ensure_local(job)
         if job.path is None or job.status in {"delivered", "failed"}:
             raise VideoError(
                 "ABM_VIDEO_EXPIRED", "Video has been released or expired.", status_code=410

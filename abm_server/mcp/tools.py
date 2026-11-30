@@ -9,8 +9,23 @@ from ..tools.browser import BROWSER_TOOLS
 _STATUS_VALUES = ["pending", "active", "rejected", "disabled"]
 _PLAN_VALUES = ["free", "pro"]
 _CREATION_PLATFORMS = ["master", "xiaohongshu", "wechat", "zhihu", "shipinhao"]
-_PUBLISH_PLATFORMS = ["xiaohongshu", "wechat", "zhihu", "shipinhao"]
-_EXPORT_TARGETS = ["wechat_html", "xhs_cards"]
+_PUBLISH_PLATFORMS = [
+    "xiaohongshu",
+    "wechat",
+    "zhihu",
+    "shipinhao",
+    "x_thread",
+    "linkedin_carousel",
+    "newsletter_html",
+]
+_EXPORT_TARGETS = [
+    "wechat_html",
+    "xhs_cards",
+    "paged_cards",
+    "inline_html",
+    "structured_text",
+    "storyboard_script",
+]
 
 
 def _tool(
@@ -283,6 +298,50 @@ CREATION_TOOLS: tuple[types.Tool, ...] = (
             },
         },
         ["assetId", "platform"],
+    ),
+    _tool(
+        "creation_list_channels",
+        "List built-in and user-defined publishing channels with their content, "
+        "render, and publishing playbook specs.",
+    ),
+    _tool(
+        "creation_save_channel",
+        "Create or update a user-defined publishing channel from a declarative manifest. "
+        "Built-in channels are read-only and can be copied into a custom channel first.",
+        {
+            "channel": {
+                "type": "object",
+                "description": (
+                    "Channel manifest with id, name, content, render and publish sections."
+                ),
+                "additionalProperties": True,
+            },
+            "overwrite": {"type": "boolean", "default": False},
+        },
+        ["channel"],
+    ),
+    _tool(
+        "creation_delete_channel",
+        "Delete a user-defined publishing channel. Built-in channels cannot be deleted.",
+        {"channelId": {"type": "string", "minLength": 1}},
+        ["channelId"],
+    ),
+    _tool(
+        "creation_get_brand_kit",
+        "Read the current account's brand kit (label, accent color, tone prompt, "
+        "Xiaohongshu CTA footer and WeChat signature).",
+    ),
+    _tool(
+        "creation_update_brand_kit",
+        "Update the account brand kit used automatically by drafts and rendered exports.",
+        {
+            "brandLabel": {"type": "string", "maxLength": 32},
+            "accentColor": {"type": "string", "maxLength": 7},
+            "tonePrompt": {"type": "string", "maxLength": 600},
+            "xhsCtaFooter": {"type": "string", "maxLength": 300},
+            "wechatSignatureMd": {"type": "string", "maxLength": 1200},
+            "extras": {"type": "object", "additionalProperties": True},
+        },
     ),
 )
 

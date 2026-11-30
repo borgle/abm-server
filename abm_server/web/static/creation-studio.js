@@ -71,12 +71,72 @@ async function load() {
     latestVersion = versions.items?.[0] || null;
     renderVersions(versions.items || []);
     renderAiInfo();
+    await Promise.all([loadChannels(), loadBrandKit()]);
     await loadMedia();
     if (bodyView === "preview") renderPreview();
   } catch (error) {
     console.error("[creation-studio] load failed", error);
     toast(t("workspace.loadFailed"), true);
     $("creationVersions").innerHTML = `<div class="ws-empty">${t("workspace.loadFailed")}</div>`;
+  }
+}
+
+async function loadChannels() {
+  try {
+    const res = await request("/api/v1/creation/channels");
+    const select = $("creationPlatform");
+    if (!select) return;
+    const current = asset?.masterPlatform || select.value || "master";
+    const options = [
+      `<option value="master">${escapeHtml(t("workspace.platform.master") || "主稿")}</option>`,
+      ...(res.items || []).map(
+        (channel) =>
+          `<option value="${escapeHtml(channel.id)}">${escapeHtml(channel.name)}</option>`,
+      ),
+    ];
+    select.innerHTML = options.join("");
+    if ([...select.options].some((option) => option.value === current)) {
+      select.value = current;
+    }
+  } catch (error) {
+    console.warn("[creation-studio] channels failed", error);
+  }
+}
+
+function fillBrandKit(kit) {
+  if (!kit) return;
+  $("creationBrandLabel").value = kit.brandLabel || "";
+  $("creationAccentColor").value = kit.accentColor || "";
+  $("creationTonePrompt").value = kit.tonePrompt || "";
+  $("creationXhsCta").value = kit.xhsCtaFooter || "";
+  $("creationWechatSignature").value = kit.wechatSignatureMd || "";
+}
+
+async function loadBrandKit() {
+  try {
+    const res = await request("/api/v1/creation/brand-kit");
+    fillBrandKit(res.brandKit);
+  } catch (error) {
+    console.warn("[creation-studio] brand kit failed", error);
+  }
+}
+
+async function saveBrandKit() {
+  try {
+    const res = await request("/api/v1/creation/brand-kit", {
+      method: "PUT",
+      body: JSON.stringify({
+        brandLabel: $("creationBrandLabel").value.trim(),
+        accentColor: $("creationAccentColor").value.trim(),
+        tonePrompt: $("creationTonePrompt").value.trim(),
+        xhsCtaFooter: $("creationXhsCta").value.trim(),
+        wechatSignatureMd: $("creationWechatSignature").value.trim(),
+      }),
+    });
+    fillBrandKit(res.brandKit);
+    toast(t("workspace.brandKitSaved") || t("workspace.versionSaved"));
+  } catch (error) {
+    toast(error.message || t("workspace.actionFailed"), true);
   }
 }
 
@@ -466,6 +526,13 @@ async function exportDialog() {
     wechat_html: ["default"],
     xhs_cards: ["xhs-paper", "xhs-ink", "xhs-grid"],
   };
+  let channels = [];
+  try {
+    const res = await request("/api/v1/creation/channels");
+    channels = res.items || [];
+  } catch {
+    /* channels are optional */
+  }
   try {
     const res = await request("/api/v1/creation/image-presets");
     if (res?.styles) presets = res.styles;
@@ -497,6 +564,12 @@ async function exportDialog() {
         <label class="ws-check-line"><input type="checkbox" id="exportCover" checked /> ${escapeHtml(t("workspace.exportIncludeCover"))}</label>
         <label class="ws-check-line"><input type="checkbox" id="exportPage" checked /> ${escapeHtml(t("workspace.exportShowPage"))}</label>
       </div>
+      <label class="ws-field"><span>${escapeHtml(t("workspace.exportChannel"))}</span>
+        <select class="ws-select" id="exportChannel">
+          <option value="">${escapeHtml(t("workspace.exportChannelNone"))}</option>
+          ${channels.map((channel) => `<option value="${escapeHtml(channel.id)}">${escapeHtml(channel.name)}</option>`).join("")}
+        </select>
+      </label>
       <div class="ws-export-output"></div>
       <div class="ws-modal-actions">
         <button class="ws-btn" type="button" data-export-action="cancel">${escapeHtml(t("workspace.cancel"))}</button>
@@ -602,6 +675,7 @@ $("creationBodyEditTab").addEventListener("click", () => setBodyView("edit"));
 $("creationBodyPreviewTab").addEventListener("click", () => setBodyView("preview"));
 $("creationMediaGenerate").addEventListener("click", generateMedia);
 $("creationExportOpen").addEventListener("click", exportDialog);
+$("creationSaveBrandKit")?.addEventListener("click", saveBrandKit);
 window.wsReady?.then((user) => {
   if (!user) return;
   load();

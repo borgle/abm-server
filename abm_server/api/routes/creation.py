@@ -5,7 +5,7 @@ import json
 from collections.abc import AsyncIterator
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Query, Request
+from fastapi import APIRouter, Body, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -32,8 +32,11 @@ from ...creation import (
     update_asset,
     update_project,
 )
+from ...creation import brand_kit as brand_kit_service
+from ...creation import channels as channel_service
 from ...creation import media as media_service
 from ...creation import publish as publish_service
+from ...creation.compose import PLATFORM_STYLES
 from ...creation.generation import generate_draft, repurpose_draft
 from ...creation.research import adapters as research_adapters
 from ...creation.research import service as research_service
@@ -47,6 +50,8 @@ from ...quotas import quota_policy
 from ...schemas import (
     CreationAssetCreate,
     CreationAssetPatch,
+    CreationBatchRepurposeRequest,
+    CreationBrandKitUpdate,
     CreationGenerateRequest,
     CreationProjectCreate,
     CreationProjectPatch,
@@ -274,6 +279,14 @@ def _generation_payload(result) -> dict:
     }
 
 
+async def _apply_brand_tone(db: AsyncSession, user, brief: dict) -> None:
+    if brief.get("tone"):
+        return
+    kit = await brand_kit_service.get_brand_kit(db, user)
+    if kit is not None and kit.tone_prompt:
+        brief["tone"] = kit.tone_prompt
+
+
 @router.post("/generate", status_code=201)
 async def generate_asset(
     payload: CreationGenerateRequest,
@@ -281,6 +294,7 @@ async def generate_asset(
     auth: AuthContext = Depends(require_csrf),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
+    await _apply_brand_tone(db, auth.user, payload.brief)
     result = await generate_draft(
         db,
         request.app.state.settings,
@@ -303,6 +317,7 @@ async def generate_asset_version(
     auth: AuthContext = Depends(require_csrf),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
+    await _apply_brand_tone(db, auth.user, payload.brief)
     result = await generate_draft(
         db,
         request.app.state.settings,
@@ -324,6 +339,7 @@ async def repurpose_asset_route(
     auth: AuthContext = Depends(require_csrf),
     db: AsyncSession = Depends(get_session),
 ) -> dict:
+    await _apply_brand_tone(db, auth.user, payload.brief)
     result = await repurpose_draft(
         db,
         request.app.state.settings,
@@ -341,6 +357,143 @@ async def repurpose_asset_route(
 
 
 # -- templates -------------------------------------------------------------
+
+
+# -- brand kit and channels ------------------------------------------------
+
+
+@router.get("/brand-kit")
+async def get_brand_kit_route(
+    auth: AuthContext = Depends(get_current_auth),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    kit = await brand_kit_service.get_brand_kit(db, auth.user)
+    return {"ok": True, "brandKit": brand_kit_service.brand_kit_dict(kit)}
+
+
+@router.put("/brand-kit")
+async def put_brand_kit_route(
+    payload: CreationBrandKitUpdate,
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    values = payload.model_dump(exclude_unset=True, by_alias=False)
+    kit = await brand_kit_service.upsert_brand_kit(db, auth.user, values)
+    await db.commit()
+    return {"ok": True, "brandKit": brand_kit_service.brand_kit_dict(kit)}
+
+
+@router.get("/channels")
+async def list_channels_route(
+    auth: AuthContext = Depends(get_current_auth),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    items = await channel_service.list_channels(db, auth.user)
+    return {"ok": True, "items": items}
+
+
+@router.post("/channels", status_code=201)
+async def create_channel_route(
+    payload: dict = Body(...),
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await channel_service.create_channel(db, auth.user, payload)
+    await db.commit()
+    return {"ok": True, "channel": channel_service.public_channel(
+        channel_service.manifest_from_row(row), custom=True
+    )}
+
+
+@router.post("/channels/import", status_code=201)
+async def import_channel_route(
+    payload: dict = Body(...),
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    data = payload.get("channel") if isinstance(payload.get("channel"), dict) else payload
+    overwrite = bool(payload.get("overwrite", False))
+    row = await channel_service.import_channel(db, auth.user, data, overwrite=overwrite)
+    await db.commit()
+    return {"ok": True, "channel": channel_service.public_channel(
+        channel_service.manifest_from_row(row), custom=True
+    )}
+
+
+@router.put("/channels/{channel_id}")
+async def update_channel_route(
+    channel_id: str,
+    payload: dict = Body(...),
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    row = await channel_service.update_channel(db, auth.user, channel_id, payload)
+    await db.commit()
+    return {"ok": True, "channel": channel_service.public_channel(
+        channel_service.manifest_from_row(row), custom=True
+    )}
+
+
+@router.delete("/channels/{channel_id}", status_code=204)
+async def delete_channel_route(
+    channel_id: str,
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> None:
+    await channel_service.delete_channel(db, auth.user, channel_id)
+    await db.commit()
+
+
+@router.get("/channels/{channel_id}/export")
+async def export_channel_route(
+    channel_id: str,
+    auth: AuthContext = Depends(get_current_auth),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    payload = await channel_service.export_channel(db, auth.user, channel_id)
+    return {"ok": True, "channel": payload}
+
+
+@router.post("/batch-repurpose", status_code=201)
+async def batch_repurpose_route(
+    payload: CreationBatchRepurposeRequest,
+    request: Request,
+    auth: AuthContext = Depends(require_csrf),
+    db: AsyncSession = Depends(get_session),
+) -> dict:
+    if not payload.channel_ids:
+        raise ApiError(422, "ABM_VALIDATION", "At least one channel is required.")
+    kit = await brand_kit_service.get_brand_kit(db, auth.user)
+    items: list[dict] = []
+    for channel_id in payload.channel_ids:
+        channel = await channel_service.resolve_channel(db, auth.user, channel_id)
+        platform = channel.content.platform
+        if platform not in PLATFORM_STYLES:
+            platform = channel.id if channel.id in PLATFORM_STYLES else "master"
+        brief = dict(payload.brief)
+        if kit is not None and kit.tone_prompt and not brief.get("tone"):
+            brief["tone"] = kit.tone_prompt
+        result = await repurpose_draft(
+            db,
+            request.app.state.settings,
+            auth.user,
+            platform=platform,
+            content_md=payload.content_md,
+            source_asset_id=payload.source_asset_id,
+            project_id=payload.project_id,
+            title=payload.title,
+            brief=brief,
+        )
+        items.append(
+            {
+                "channelId": channel.id,
+                "platform": platform,
+                "renderTarget": channel.render.renderer,
+                "generation": _generation_payload(result),
+            }
+        )
+    await db.commit()
+    return {"ok": True, "items": items}
 
 
 @router.get("/templates")

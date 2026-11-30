@@ -52,6 +52,21 @@ PUBLISH_TARGETS: dict[str, dict[str, Any]] = {
         "labelKey": "workspace.platform.shipinhao",
         "editorUrl": "https://channels.weixin.qq.com/platform/post/create",
     },
+    "x_thread": {
+        "label": "X Thread",
+        "labelKey": "workspace.platform.x_thread",
+        "editorUrl": "https://x.com/compose/post",
+    },
+    "linkedin_carousel": {
+        "label": "LinkedIn",
+        "labelKey": "workspace.platform.linkedin_carousel",
+        "editorUrl": "https://www.linkedin.com/feed/?shareActive=true",
+    },
+    "newsletter_html": {
+        "label": "Newsletter",
+        "labelKey": "workspace.platform.newsletter_html",
+        "editorUrl": "https://www.substack.com/publish/post",
+    },
 }
 
 _XHS_AUTOFILL_SCRIPT = """
@@ -294,7 +309,7 @@ async def _load_autofill_payload(
         if asset is not None and asset.user_id == user_id:
             tags = [str(item) for item in (asset.tags or []) if item][:10]
 
-    if publication.platform == "wechat":
+    if publication.platform in {"wechat", "newsletter_html"}:
         blocks = parse_blocks(publication.body or "")
         if blocks:
             wechat_html, _ = render_wechat(publication.title, blocks)
@@ -405,6 +420,9 @@ async def open_publication(
         raise ApiError(422, "ABM_VALIDATION_ERROR", "Unknown publishing platform.")
 
     tags, files, wechat_html = await _load_autofill_payload(session, storage, user.id, publication)
+    from .playbook import PlaybookRunner, load_playbook_overrides
+
+    playbook_overrides = await load_playbook_overrides(session)
 
     browser_session_id = f"pub_{uuid4().hex}"
     group_title = f"ABM · 发布 · {target['label']}"
@@ -432,29 +450,37 @@ async def open_publication(
             "groupTitle": group_title,
             "collapsed": False,
         }
-        await gateway.call_tool(
+        from .channels import get_registry
+
+        manifest = get_registry().get(publication.platform)
+        if manifest is None:
+            raise GatewayCallError(
+                "ABM_CHANNEL_UNKNOWN",
+                "Unknown publishing channel.",
+                retryable=False,
+            )
+        run = await PlaybookRunner(gateway).run(
+            manifest,
             connection_id=connection_id,
-            name="browser_navigate",
-            arguments={
+            context=context,
+            payload={
+                "title": publication.title,
+                "body": publication.body,
+                "html": wechat_html,
+                "tags": " ".join(f"#{tag}" for tag in tags),
+                "files": files,
                 "url": target["editorUrl"],
-                "waitUntil": "domcontentloaded",
-                "timeout": 45_000,
-                "reuseKey": f"publish-{publication.id}",
-                "background": False,
             },
-            context=context,
+            overrides=playbook_overrides,
         )
-        await _autofill_editor(
-            gateway,
-            connection_id=connection_id,
-            context=context,
-            platform=publication.platform,
-            title=publication.title,
-            body=publication.body,
-            tags=tags,
-            files=files,
-            wechat_html=wechat_html,
-        )
+        if not run.ok:
+            await gateway.release_session(user.id, browser_session_id)
+            publication.status = "needs_attention"
+            publication.error_code = run.error_code or "ABM_PLAYBOOK_FAILED"
+            publication.error_message = run.error_message or "Publishing playbook failed."
+            publication.updated_at = utcnow()
+            await session.flush()
+            return publication
     except GatewayCallError as exc:
         await gateway.release_session(user.id, browser_session_id)
         publication.status = (

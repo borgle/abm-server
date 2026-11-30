@@ -42,6 +42,8 @@ from ..auth.scopes import ACCOUNT_READ, ACCOUNT_WRITE, BROWSER
 from ..auth.security import hash_password, verify_password
 from ..concurrency import KeyedLockPool, SlidingWindowLimiter
 from ..config import Settings
+from ..creation import brand_kit as brand_kit_service
+from ..creation import channels as channel_service
 from ..creation import (
     count_assets,
     create_asset,
@@ -67,6 +69,7 @@ from ..models import (
     utcnow,
 )
 from ..notices import NotificationService
+from ..observability import METRICS
 from ..schemas import (
     ApiKeyCreateResponse,
     ApiKeyResponse,
@@ -585,6 +588,7 @@ class McpService:
                 code="ABM_TOOL_NOT_FOUND",
                 message=f"Unknown tool: {name}",
             )
+        METRICS.inc("abm_mcp_tool_calls", labels={"tool": name})
         try:
             if name == "account_register":
                 return await self._account_register(args)
@@ -620,12 +624,16 @@ class McpService:
             self._require_scope(auth, BROWSER)
             return await self._call_browser_tool(name, args, auth, ctx)
         except ApiError as exc:
+            METRICS.inc("abm_mcp_tool_errors", labels={"tool": name, "code": exc.code})
             return _api_error_result(exc)
         except GatewayCallError as exc:
+            METRICS.inc("abm_mcp_tool_errors", labels={"tool": name, "code": exc.code})
             return _gateway_error_result(exc)
         except (ValidationError, ValueError) as exc:
+            METRICS.inc("abm_mcp_tool_errors", labels={"tool": name, "code": "ABM_VALIDATION"})
             return _validation_error_result(exc)
         except Exception:
+            METRICS.inc("abm_mcp_tool_errors", labels={"tool": name, "code": "ABM_INTERNAL_ERROR"})
             logger.exception("MCP tool failed: %s", name)
             return _error_result(
                 code="ABM_INTERNAL_ERROR",
@@ -1087,6 +1095,76 @@ class McpService:
             return _json_result(
                 {"task": publish_service.publication_dict(publication, include_body=True)}
             )
+
+        if name == "creation_list_channels":
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                items = await channel_service.list_channels(db, user)
+            return _json_result({"items": items})
+
+        if name == "creation_save_channel":
+            data = args.get("channel")
+            if not isinstance(data, dict):
+                raise ValueError("channel must be an object.")
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                try:
+                    row = await channel_service.create_channel(db, user, data)
+                except ApiError as exc:
+                    if exc.code != "ABM_CHANNEL_EXISTS" or not args.get("overwrite"):
+                        raise
+                    row = await channel_service.update_channel(
+                        db, user, str(data.get("id") or ""), data
+                    )
+                await db.commit()
+                payload = channel_service.public_channel(
+                    channel_service.manifest_from_row(row), custom=True
+                )
+            return _json_result({"channel": payload})
+
+        if name == "creation_delete_channel":
+            channel_id = str(args.get("channelId") or "").strip()
+            if not channel_id:
+                raise ValueError("channelId must be a non-empty string.")
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                await channel_service.delete_channel(db, user, channel_id)
+                await db.commit()
+            return _json_result({"status": "deleted", "channelId": channel_id})
+
+        if name == "creation_get_brand_kit":
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                kit = await brand_kit_service.get_brand_kit(db, user)
+            return _json_result({"brandKit": brand_kit_service.brand_kit_dict(kit)})
+
+        if name == "creation_update_brand_kit":
+            mapping = {
+                "brandLabel": "brand_label",
+                "accentColor": "accent_color",
+                "tonePrompt": "tone_prompt",
+                "xhsCtaFooter": "xhs_cta_footer",
+                "wechatSignatureMd": "wechat_signature_md",
+                "extras": "extras",
+            }
+            values = {
+                target: args[source] for source, target in mapping.items() if source in args
+            }
+            async with self.database.sessions() as db:
+                user = await db.get(User, auth.user.id)
+                if user is None:
+                    raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
+                kit = await brand_kit_service.upsert_brand_kit(db, user, values)
+                await db.commit()
+            return _json_result({"brandKit": brand_kit_service.brand_kit_dict(kit)})
 
         raise ApiError(404, "ABM_TOOL_NOT_FOUND", f"Unknown creation tool: {name}")
 

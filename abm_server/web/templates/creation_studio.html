@@ -10,7 +10,7 @@
       <div class="ws-card ws-card-pad">
         <label class="ws-field"><span data-i18n="workspace.assetTitle">标题</span><input class="ws-input" id="creationAssetTitle" placeholder="未命名稿件" /></label>
         <div class="ws-studio-meta">
-          <label class="ws-field"><span data-i18n="workspace.platformLabel">平台</span><select class="ws-select" id="creationPlatform"><option value="master" data-i18n="workspace.platform.master">主稿</option><option value="xiaohongshu" data-i18n="workspace.platform.xiaohongshu">小红书</option><option value="wechat" data-i18n="workspace.platform.wechat">公众号</option><option value="shipinhao" data-i18n="workspace.platform.shipinhao">视频号</option><option value="zhihu" data-i18n="workspace.platform.zhihu">知乎</option></select></label>
+          <label class="ws-field"><span data-i18n="workspace.platformLabel">平台 / 渠道</span><select class="ws-select" id="creationPlatform"><option value="master" data-i18n="workspace.platform.master">主稿</option><option value="xiaohongshu" data-i18n="workspace.platform.xiaohongshu">小红书</option><option value="wechat" data-i18n="workspace.platform.wechat">公众号</option></select></label>
           <label class="ws-field"><span data-i18n="workspace.statusColumn">状态</span><select class="ws-select" id="creationStatus"><option value="draft" data-i18n="workspace.status.draft">草稿</option><option value="review" data-i18n="workspace.status.review">待审</option><option value="approved" data-i18n="workspace.status.approved">已定稿</option><option value="published" data-i18n="workspace.status.published">已发布</option></select></label>
           <span class="ws-hint" id="creationVersionInfo" style="margin:0">—</span>
         </div>
@@ -37,6 +37,15 @@
           <button class="ws-btn" type="button" id="creationRepurposeWechat" data-i18n="workspace.repurposeWechat">转公众号长文</button>
         </div>
         <p class="ws-hint" id="creationGenerateInfo" style="margin-top:8px"></p>
+      </div>
+      <div class="ws-card ws-card-pad">
+        <div class="ws-card-head"><div><h2 data-i18n="workspace.brandKitTitle">品牌风格记忆</h2><p data-i18n="workspace.brandKitLead">自动用于撰稿语气与导出角标、签名。</p></div></div>
+        <label class="ws-field"><span data-i18n="workspace.brandLabel">品牌角标</span><input class="ws-input" id="creationBrandLabel" maxlength="32" placeholder="ABM" /></label>
+        <label class="ws-field"><span data-i18n="workspace.accentColor">强调色</span><input class="ws-input" id="creationAccentColor" maxlength="7" placeholder="#2563eb" /></label>
+        <label class="ws-field"><span data-i18n="workspace.tonePrompt">语气偏好</span><textarea class="ws-input" id="creationTonePrompt" rows="2" maxlength="600"></textarea></label>
+        <label class="ws-field"><span data-i18n="workspace.xhsCta">小红书结尾引导</span><input class="ws-input" id="creationXhsCta" maxlength="300" /></label>
+        <label class="ws-field"><span data-i18n="workspace.wechatSignature">公众号签名</span><textarea class="ws-input" id="creationWechatSignature" rows="2" maxlength="1200"></textarea></label>
+        <button class="ws-btn" type="button" id="creationSaveBrandKit" data-i18n="workspace.saveBrandKit">保存品牌风格</button>
       </div>
       <div class="ws-card ws-card-pad">
         <div class="ws-card-head"><div><h2 data-i18n="workspace.exportTitle">排版与填入浏览器</h2><p data-i18n="workspace.exportLead">零成本渲染小红书卡片或公众号 HTML，一键填入本地浏览器。</p></div></div>

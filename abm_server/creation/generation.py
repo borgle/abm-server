@@ -11,6 +11,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
+from uuid import uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +29,7 @@ from ..models import (
     utcnow,
 )
 from ..quotas import Limits, quota_policy
+from ..spi import plugin_for_settings
 from . import compose
 from .bindings import resolve_chat
 from .llm import chat_completion
@@ -69,7 +71,12 @@ async def resolve_model(
     return await resolve_chat(session, config, settings, user)
 
 
-async def _assert_quota(session: AsyncSession, user: User, limits: Limits) -> None:
+async def _assert_quota(
+    session: AsyncSession,
+    user: User,
+    limits: Limits,
+    settings: Settings,
+) -> None:
     daily_limit = limits.generations_per_day
     if daily_limit:
         used = await session.scalar(
@@ -82,12 +89,14 @@ async def _assert_quota(session: AsyncSession, user: User, limits: Limits) -> No
             )
         )
         if int(used or 0) >= daily_limit:
-            raise ApiError(
-                429,
-                "ABM_CREATION_GENERATION_LIMIT",
-                "The daily generation limit for this plan is reached.",
-                retryable=True,
-                action="upgrade",
+            await plugin_for_settings(settings).consume_quota_or_credits(
+                session,
+                user,
+                kind="generation",
+                reference=f"generation:{uuid4().hex}",
+                plan_remaining=0,
+                code="ABM_CREATION_GENERATION_LIMIT",
+                message="The daily generation limit for this plan is reached.",
             )
 
     monthly_tokens = limits.tokens_per_month
@@ -105,12 +114,15 @@ async def _assert_quota(session: AsyncSession, user: User, limits: Limits) -> No
             )
         )
         if int(used_tokens or 0) >= monthly_tokens:
-            raise ApiError(
-                429,
-                "ABM_CREATION_TOKEN_QUOTA",
-                "The monthly token quota for this plan is exhausted.",
-                retryable=True,
-                action="upgrade",
+            await plugin_for_settings(settings).consume_quota_or_credits(
+                session,
+                user,
+                kind="token",
+                amount=1,
+                reference=f"token:{uuid4().hex}",
+                plan_remaining=0,
+                code="ABM_CREATION_TOKEN_QUOTA",
+                message="The monthly token quota for this plan is exhausted.",
             )
 
 
@@ -224,7 +236,7 @@ async def generate_draft(
 
     provider, model, fallback_model = await resolve_model(session, config, settings, user)
     limits = await quota_policy(settings).limits(session, user, config)
-    await _assert_quota(session, user, limits)
+    await _assert_quota(session, user, limits, settings)
 
     if asset_id:
         asset = await get_asset(session, user.id, asset_id)
@@ -403,7 +415,7 @@ async def repurpose_draft(
 
     provider, model, fallback_model = await resolve_model(session, config, settings, user)
     limits = await quota_policy(settings).limits(session, user, config)
-    await _assert_quota(session, user, limits)
+    await _assert_quota(session, user, limits, settings)
 
     raw_text = (content_md or "").strip()
     source_title = (title or "").strip()

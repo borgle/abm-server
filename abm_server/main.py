@@ -8,7 +8,7 @@ from uuid import uuid4
 
 import uvicorn
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, RedirectResponse
+from fastapi.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from sqlalchemy import text
 
@@ -18,6 +18,7 @@ from .admin.system_config import apply_overrides, capture_base, load_overrides
 from .api import api_router
 from .concurrency import KeyedLockPool, SlidingWindowLimiter
 from .config import Settings, get_settings
+from .coordination import build_coordination
 from .creation.research.runner import ResearchRunner
 from .database import Database
 from .editions import resolve_edition
@@ -27,6 +28,7 @@ from .extension_gateway import ExtensionGateway
 from .logging import configure_logging
 from .mcp import McpPathMiddleware, McpService
 from .notices import NotificationService
+from .observability import metrics_payload
 from .spi import plugin_for_edition
 from .storage import build_storage
 from .usage import UsageService
@@ -77,8 +79,9 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
         app_settings.social_login_enabled = False
     app_database = database or Database(app_settings)
     storage = build_storage(app_settings)
-    extension_gateway = ExtensionGateway(app_database, app_settings)
-    video_service = VideoService(extension_gateway, app_settings)
+    coordination = build_coordination(app_settings)
+    extension_gateway = ExtensionGateway(app_database, app_settings, coordination)
+    video_service = VideoService(extension_gateway, app_settings, storage)
     research_runner = ResearchRunner(app_database, extension_gateway, app_settings)
     usage_service = UsageService(app_database)
     email_service = EmailService(app_settings)
@@ -110,6 +113,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 )
             except Exception:
                 logger.warning("System configuration overrides are unavailable", exc_info=True)
+        await coordination.start()
         async with mcp_service.run():
             await video_service.start()
             await research_runner.mark_interrupted()
@@ -124,6 +128,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
                 await research_runner.shutdown()
                 await video_service.shutdown()
                 await extension_gateway.shutdown()
+                await coordination.stop()
         await app_database.dispose()
 
     app = FastAPI(
@@ -136,6 +141,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
     app.state.edition = edition
     app.state.storage = storage
     app.state.extension_gateway = extension_gateway
+    app.state.coordination = coordination
     app.state.video_service = video_service
     app.state.research_runner = research_runner
     app.state.usage_service = usage_service
@@ -174,6 +180,12 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             "service": "abm-browser-mcp",
             "version": __version__,
         }
+
+    @app.get("/metrics", tags=["system"], include_in_schema=False)
+    async def metrics() -> PlainTextResponse:
+        if not app_settings.metrics_enabled:
+            return PlainTextResponse("metrics disabled\n", status_code=404)
+        return PlainTextResponse(metrics_payload(), media_type="text/plain; version=0.0.4")
 
     @app.get("/readyz", tags=["system"])
     async def readyz(request: Request) -> JSONResponse:

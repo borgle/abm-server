@@ -145,12 +145,21 @@ class EditionPlugin:
         )
 
     # --- Commercial billing hooks (used by abm-cloud routes/tests) ----------
-    async def consume_quota_or_credits(self, *args: Any, **kwargs: Any) -> Any:
-        raise ApiError(
-            404,
-            "ABM_NOT_FOUND",
-            "Credit billing is not available on this server.",
-        )
+    async def consume_quota_or_credits(
+        self,
+        session: Any,
+        user: Any,
+        *,
+        kind: str,
+        amount: int = 1,
+        reference: str | None = None,
+        plan_remaining: int | None = None,
+        byok: bool = False,
+        note: str = "",
+        code: str = "ABM_CREATION_GENERATION_LIMIT",
+        message: str = "The quota for this plan is exhausted.",
+    ) -> dict[str, Any]:
+        raise ApiError(429, code, message, retryable=True, action="upgrade")
 
 
 class SingleEditionPlugin(EditionPlugin):

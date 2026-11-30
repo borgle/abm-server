@@ -35,6 +35,9 @@ render = [
 s3 = [
   "boto3>=1.35,<2",
 ]
+cluster = [
+  "redis>=5,<7",
+]
 dev = [
   "pytest>=9,<10",
   "pytest-asyncio>=1.2,<2",
