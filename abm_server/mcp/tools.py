@@ -7,7 +7,7 @@ from mcp import types
 from ..tools.browser import BROWSER_TOOLS
 
 _STATUS_VALUES = ["pending", "active", "rejected", "disabled"]
-_PLAN_VALUES = ["free", "pro"]
+_PLAN_VALUES = ["free", "pro", "max"]
 _CREATION_PLATFORMS = ["master", "xiaohongshu", "wechat", "zhihu", "shipinhao"]
 _PUBLISH_PLATFORMS = [
     "xiaohongshu",

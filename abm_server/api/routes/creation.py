@@ -62,7 +62,7 @@ from ...schemas import (
     CreationResearchResume,
     CreationVersionCreate,
 )
-from ...tiers import tier_for
+from ...tiers import is_paid_tier, tier_for
 
 router = APIRouter(prefix="/api/v1/creation", tags=["creation"])
 
@@ -612,7 +612,7 @@ async def create_research_job(
     db: AsyncSession = Depends(get_session),
 ) -> dict:
     config = await load_config(db)
-    limit = 2 if tier_for(auth.user, request.app.state.settings) == "pro" else 1
+    limit = 2 if is_paid_tier(tier_for(auth.user, request.app.state.settings)) else 1
     active = await research_service.count_active_jobs(db, auth.user.id)
     if active >= limit:
         raise ApiError(

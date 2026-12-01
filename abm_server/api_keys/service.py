@@ -11,13 +11,13 @@ from ..auth.security import api_key_prefix, digest_token, generate_api_key
 from ..config import Settings
 from ..errors import ApiError
 from ..models import ApiKey, User, UserStatus, utcnow
-from ..tiers import is_pro_tier, tier_for
+from ..tiers import is_paid_tier, tier_for
 
 
 def key_limit_for_user(user: User, settings: Settings) -> int:
     return (
         settings.max_active_keys_pro
-        if is_pro_tier(tier_for(user, settings))
+        if is_paid_tier(tier_for(user, settings))
         else settings.max_active_keys_free
     )
 

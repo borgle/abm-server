@@ -36,6 +36,7 @@ export function eventLabel(eventType) {
 }
 
 export function planLabel(plan) {
+  if (plan === "max") return t("workspace.planMax");
   return plan === "pro" ? t("workspace.planPro") : t("workspace.planFree");
 }
 

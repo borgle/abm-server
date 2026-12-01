@@ -54,7 +54,7 @@ class EditionPlugin:
         return "local"
 
     def is_pro_tier(self, tier: str) -> bool:
-        return tier == "pro"
+        return tier in {"pro", "max"}
 
     async def register_user(self, session: AsyncSession, **kwargs: Any) -> User | None:
         raise ApiError(
