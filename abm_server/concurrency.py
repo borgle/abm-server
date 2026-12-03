@@ -11,13 +11,23 @@ class KeyedLockPool:
     def __init__(self) -> None:
         self._guard = asyncio.Lock()
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self._refs: dict[str, int] = defaultdict(int)
 
     @asynccontextmanager
     async def hold(self, key: str) -> AsyncIterator[None]:
         async with self._guard:
             lock = self._locks[key]
-        async with lock:
-            yield
+            self._refs[key] += 1
+        try:
+            async with lock:
+                yield
+        finally:
+            async with self._guard:
+                self._refs[key] -= 1
+                if self._refs[key] <= 0:
+                    self._refs.pop(key, None)
+                    if not lock.locked():
+                        self._locks.pop(key, None)
 
 
 class SlidingWindowLimiter:
@@ -36,6 +46,10 @@ class SlidingWindowLimiter:
             if len(bucket) >= limit:
                 return max(1, int(window_seconds - (now - bucket[0])) + 1)
             bucket.append(now)
-            if not bucket:
-                self._hits.pop(key, None)
+            if len(self._hits) > 256:
+                stale = [
+                    name for name, hits in self._hits.items() if not hits or hits[-1] <= cutoff
+                ]
+                for name in stale:
+                    self._hits.pop(name, None)
             return 0

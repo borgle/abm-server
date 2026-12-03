@@ -28,6 +28,10 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 logger = logging.getLogger(__name__)
 
 ENTRY_POINT_GROUP = "abm.edition_plugins"
+# Primary discovery is the ``abm.edition_plugins`` entry-point group. The
+# dynamic import below is only a fallback for editable/test installs that did
+# not regenerate package metadata. The module name is split so the open-core
+# package never contains a literal ``abm_cloud`` import statement.
 _HOSTED_MODULE = "abm_" + "cloud.plugin"
 _HOSTED_CLASS = "HostedEditionPlugin"
 

@@ -10,6 +10,7 @@ function setText(id, value) {
 }
 
 function planLabel(plan) {
+  if (plan === "max") return t("workspace.planMax");
   return plan === "pro" ? t("workspace.planPro") : t("workspace.planFree");
 }
 
@@ -36,9 +37,11 @@ async function refresh(user) {
     "wsPlanMeta",
     user.planExpiresAt
       ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium" }).format(new Date(user.planExpiresAt))
-      : user.planCode === "pro"
-        ? t("workspace.planPro")
-        : t("workspace.planFree"),
+      : user.planCode === "max"
+        ? t("workspace.planMax")
+        : user.planCode === "pro"
+          ? t("workspace.planPro")
+          : t("workspace.planFree"),
   );
   setText("wsEmail", user.email);
   setText(

@@ -6,7 +6,7 @@ from ..config import Settings
 
 
 def quota_for_plan(plan: str, settings: Settings) -> dict[str, int]:
-    pro = plan == "pro"
+    pro = plan in {"pro", "max"}
     return {
         "toolCalls": settings.quota_tool_calls_pro if pro else settings.quota_tool_calls_free,
         "videoBytes": settings.quota_video_bytes_pro if pro else settings.quota_video_bytes_free,

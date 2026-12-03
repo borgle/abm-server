@@ -46,6 +46,7 @@ class ChromiumRenderPool:
         self._playwright: Any = None
         self._browser: Any = None
         self._pages: list[Any] = []
+        self._in_use: dict[int, int] = {}
         self._renders = 0
         self._lock = asyncio.Lock()
         self._closed = False
@@ -76,6 +77,7 @@ class ChromiumRenderPool:
         self._slots = asyncio.Semaphore(self.concurrency)
         self._lock = asyncio.Lock()
         self._pages = []
+        self._in_use = {}
         self._renders = 0
         self._browser = None
         self._playwright = None
@@ -115,23 +117,16 @@ class ChromiumRenderPool:
                     with contextlib.suppress(Exception):
                         await page.close()
                     continue
-                self._pages.append((page, uses))
+                self._in_use[id(page)] = uses
                 return page
-            return await browser.new_page()
+            page = await browser.new_page()
+            self._in_use[id(page)] = 0
+            return page
 
     async def _release_page(self, page: Any, *, failed: bool = False) -> None:
         async with self._lock:
-            if self._closed or failed or page.is_closed():
-                with contextlib.suppress(Exception):
-                    await page.close()
-                return
-            uses = 0
-            for existing, count in self._pages:
-                if existing is page:
-                    uses = count
-                    break
-            uses += 1
-            if uses >= self.max_renders_per_page:
+            uses = self._in_use.pop(id(page), 0) + 1
+            if self._closed or failed or page.is_closed() or uses >= self.max_renders_per_page:
                 with contextlib.suppress(Exception):
                     await page.close()
                 return
@@ -181,7 +176,8 @@ class ChromiumRenderPool:
         async with self._lock:
             self._closed = True
             pages, self._pages = self._pages, []
-        for page, _ in pages:
+            self._in_use.clear()
+        for page in {id(item): item for item, _ in pages}.values():
             with contextlib.suppress(Exception):
                 await page.close()
         if self._browser is not None:

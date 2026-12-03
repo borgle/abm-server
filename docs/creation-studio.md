@@ -35,8 +35,8 @@ ABM Creation Studio v2.0 不再局限于单一平台，而是构建了一套**�
   "publish_playbook": {
     "editor_url": "https://www.instagram.com/",
     "steps": [
-      {"action": "goto", "url": "https://www.instagram.com/"},
-      {"action": "pause_for_human", "note": "请检查图片与文案后点击发布"}
+      {"action": "navigate", "value": "https://www.instagram.com/"},
+      {"action": "wait", "waitMs": 1200}
     ]
   }
 }
@@ -47,12 +47,12 @@ ABM Creation Studio v2.0 不再局限于单一平台，而是构建了一套**�
 | `channel_id` | 渠道名称 | 默认渲染器 (`renderer`) | 默认画布 / 规格 | 发布剧本入口 (`editor_url`) |
 |---|---|---|---|---|
 | `xiaohongshu` | 小红书图文 | `paged_cards` | `3:4` (`1080x1440`) 封面+内页 PNG 卡片 | `https://creator.xiaohongshu.com/publish/publish` |
-| `wechat` | 微信公众号 | `inline_html` | AST 内联样式 HTML + 独立图片资源包 | `https://mp.weixin.qq.com/` |
-| `zhihu` | 知乎专栏 | `structured_text` | 结构化长文 Markdown + 导语摘要 | `https://zhuanlan.zhihu.com/write` |
-| `shipinhao` | 微信视频号 | `storyboard` | 分镜表格 (`storyboard.md`) + 提词稿 (`teleprompter.txt`) | `https://channels.weixin.qq.com/platform/post/create` |
-| `x_thread` | X (Twitter) Thread | `structured_text` | 按 `---` 切分的推文串（单条 ≤ 280 字符） | `https://x.com/compose/post` |
-| `linkedin` | LinkedIn Post | `structured_text` | 职场洞察短段落排版（≤ 3000 字符） | `https://www.linkedin.com/feed/` |
-| `wordpress` | WordPress / Ghost | `structured_text` | 含 YAML Frontmatter 的 SEO Markdown | `https://wordpress.com/post` |
+| `wechat` | 微信公众号 | `inline_html` | 内联样式富文本 HTML + 独立图片资源包 | `https://mp.weixin.qq.com/` |
+| `zhihu` | 知乎专栏 | `inline_html` | 内联样式长文 HTML + 导语摘要 | `https://zhuanlan.zhihu.com/write` |
+| `bilibili` | B 站专栏 | `structured_text` | 结构化长文 Markdown + 封面建议 | `https://member.bilibili.com/platform/upload/text/create` |
+| `douyin` | 抖音图文 | `paged_cards` | `3:4` (`1080x1440`) 竖版图文卡片 | `https://creator.douyin.com/creator-micro/content/upload` |
+| `linkedin_carousel` | LinkedIn Carousel | `paged_cards` | `4:5` (`1080x1350`) 职场轮播卡片 | `https://www.linkedin.com/feed/?shareActive=true` |
+| `newsletter_html` | Newsletter | `inline_html` | 邮件兼容的内联样式 HTML | `https://www.substack.com/publish/post` |
 
 ---
 
@@ -103,19 +103,18 @@ ABM Creation Studio v2.0 不再局限于单一平台，而是构建了一套**�
 
 ### 5.1 为什么采用“声明式剧本 + 人工终审”
 1. **零封号风险**：复用用户本机 Chrome 的真实登录态与指纹，服务端不触碰任何平台 Cookie。
-2. **安全沙箱**：所有渠道的 `editor_url` 与 `goto` 步骤强制校验 `http://` 或 `https://` 协议，严禁 `javascript:`、`file:`、`chrome:` 等危险协议注入。
-3. **热更新容灾**：当目标社交平台前端改版导致 DOM 选择器变化时，管理员只需在 `system_config` 表写入 `playbook_override:{channel_id}` 即可秒级热更新选择器，无需重新发版。
+2. **安全沙箱**：所有渠道的 `editor_url` 与 `navigate` 步骤强制校验 `http://` 或 `https://` 协议，严禁 `javascript:`、`file:`、`chrome:` 等危险协议注入。
+3. **热更新容灾**：当目标社交平台前端改版导致 DOM 选择器变化时，管理员只需在 `SystemConfig` 表写入 `creation_playbooks` 配置（按渠道 ID 覆写步骤），即可秒级热更新选择器，无需重新发版。
 
-### 5.2 支持的 9 种 Playbook 动作原语
+### 5.2 支持的 6 种 Playbook 动作原语
 
 | 动作 (`action`) | 参数示例 | 对应底层扩展能力 |
 |---|---|---|
-| `goto` | `{"url": "https://..."}` | `browser_navigate` |
-| `wait_for` | `{"selector": ".editor", "timeout_ms": 10000}` | 轮询 DOM 选择器就绪 |
-| `upload_files` | `{"selector": "input[type=file]", "source": "export.images"}` | `browser_upload_file` 将渲染好的卡片 PNG 直接注入文件上传控件 |
-| `fill` | `{"selector": "input.title", "value": "{{ asset.title }}"}` | 向输入框或 `contenteditable` 元素填入文本并触发 `input`/`change` 事件 |
-| `paste_html` | `{"selector": ".ProseMirror", "source": "export.html"}` | 向富文本编辑器注入内联排版 HTML |
-| `click` | `{"selector": "button.next"}` | 点击目标 DOM 元素 |
-| `press_key` | `{"key": "Enter"}` | 触发键盘按键事件 |
-| `sleep` | `{"ms": 800}` | 等待页面动画或异步上传完成 |
-| `pause_for_human` | `{"note": "已自动填入标题、正文与卡片，请确认后点击发布"}` | 停留在创作者后台页面，将最终发布控制权交给用户 |
+| `navigate` | `{"action": "navigate", "value": "{url}"}` | `browser_navigate` 打开渠道编辑页 |
+| `set_files` | `{"action": "set_files", "selector": "input[type=file]"}` | `browser_set_files` 将渲染好的卡片 PNG 注入上传控件 |
+| `inject_script` | `{"action": "inject_script", "script": "builtin:xiaohongshu"}` | `browser_inject_script` 注入内置或自定义填表脚本 |
+| `fill` | `{"action": "fill", "selector": "#title", "value": "{title}"}` | 向输入框或 `contenteditable` 元素填入文本并触发 `input`/`change` |
+| `clipboard` | `{"action": "clipboard", "value": "{body}"}` | 通过 `navigator.clipboard` 写入剪贴板，失败时按 `optional` 降级 |
+| `wait` | `{"action": "wait", "waitMs": 800}` | 等待页面动画或异步上传完成 |
+
+模板占位符支持 `{title}`、`{body}`、`{html}`、`{tags}`、`{url}`，由发布任务的标题、正文、渲染 HTML、话题标签串和渠道入口地址填充。

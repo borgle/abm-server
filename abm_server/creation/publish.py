@@ -211,7 +211,7 @@ def publication_dict(item: CreationPublication, *, include_body: bool = False) -
         "id": item.id,
         "assetId": item.asset_id,
         "platform": item.platform,
-        "platformLabel": PUBLISH_TARGETS.get(item.platform, {}).get("label", item.platform),
+        "platformLabel": PUBLISH_TARGETS.get(item.platform, {}).get("label") or item.platform,
         "status": item.status,
         "title": item.title,
         "targetUrl": item.target_url,
@@ -229,6 +229,17 @@ def publication_dict(item: CreationPublication, *, include_body: bool = False) -
     return payload
 
 
+async def _resolve_manifest(session: AsyncSession, user: User, platform: str):
+    from .channels import resolve_channel
+
+    try:
+        return await resolve_channel(session, user, platform)
+    except ApiError as exc:
+        if exc.code == "ABM_CHANNEL_UNKNOWN":
+            raise ApiError(422, "ABM_VALIDATION_ERROR", "Unknown publishing platform.") from exc
+        raise
+
+
 async def create_publication(
     session: AsyncSession,
     user: User,
@@ -236,9 +247,7 @@ async def create_publication(
     asset_id: str,
     platform: str,
 ) -> CreationPublication:
-    target = PUBLISH_TARGETS.get(platform)
-    if target is None:
-        raise ApiError(422, "ABM_VALIDATION_ERROR", "Unknown publishing platform.")
+    manifest = await _resolve_manifest(session, user, platform)
     asset = await get_asset(session, user.id, asset_id)
     version = (
         await session.get(CreationAssetVersion, asset.current_version_id)
@@ -248,11 +257,14 @@ async def create_publication(
     publication = CreationPublication(
         user_id=user.id,
         asset_id=asset.id,
-        platform=platform,
+        platform=manifest.id,
         status="queued",
         title=asset.title,
         body=version.content_md if version else "",
-        target_url=target["editorUrl"],
+        target_url=(
+            PUBLISH_TARGETS.get(manifest.id, {}).get("editorUrl")
+            or manifest.publish.editor_url
+        ),
     )
     session.add(publication)
     await session.flush()
@@ -299,6 +311,7 @@ async def _load_autofill_payload(
     storage: ObjectStorage | None,
     user_id: str,
     publication: CreationPublication,
+    manifest: Any,
 ) -> tuple[list[str], list[dict[str, str]], str]:
     tags: list[str] = []
     files: list[dict[str, str]] = []
@@ -309,12 +322,16 @@ async def _load_autofill_payload(
         if asset is not None and asset.user_id == user_id:
             tags = [str(item) for item in (asset.tags or []) if item][:10]
 
-    if publication.platform in {"wechat", "newsletter_html"}:
+    renderer = getattr(getattr(manifest, "render", None), "renderer", "")
+    inline = renderer == "inline_html" or publication.platform in {"wechat", "newsletter_html"}
+    paged = renderer == "paged_cards" or publication.platform == "xiaohongshu"
+
+    if inline:
         blocks = parse_blocks(publication.body or "")
         if blocks:
             wechat_html, _ = render_wechat(publication.title, blocks)
 
-    if publication.platform == "xiaohongshu" and storage is not None and publication.asset_id:
+    if paged and storage is not None and publication.asset_id:
         media_rows = list(
             await session.scalars(
                 select(CreationMedia)
@@ -346,65 +363,6 @@ async def _load_autofill_payload(
     return tags, files, wechat_html
 
 
-async def _autofill_editor(
-    gateway: Any,
-    *,
-    connection_id: str,
-    context: dict[str, Any],
-    platform: str,
-    title: str,
-    body: str,
-    tags: list[str],
-    files: list[dict[str, str]],
-    wechat_html: str,
-) -> None:
-    if platform == "xiaohongshu":
-        if files:
-            with contextlib.suppress(GatewayCallError):
-                await gateway.call_tool(
-                    connection_id=connection_id,
-                    name="browser_set_files",
-                    arguments={
-                        "selector": 'input[type="file"]',
-                        "files": files,
-                        "timeout": 12_000,
-                    },
-                    context=context,
-                )
-        with contextlib.suppress(GatewayCallError):
-            await gateway.call_tool(
-                connection_id=connection_id,
-                name="browser_inject_script",
-                arguments={
-                    "code": _XHS_AUTOFILL_SCRIPT,
-                    "args": {"title": title, "body": body, "tags": tags},
-                },
-                context=context,
-            )
-    elif platform == "wechat":
-        with contextlib.suppress(GatewayCallError):
-            await gateway.call_tool(
-                connection_id=connection_id,
-                name="browser_inject_script",
-                arguments={
-                    "code": _WECHAT_AUTOFILL_SCRIPT,
-                    "args": {"title": title, "html": wechat_html, "body": body},
-                },
-                context=context,
-            )
-    elif platform == "zhihu":
-        with contextlib.suppress(GatewayCallError):
-            await gateway.call_tool(
-                connection_id=connection_id,
-                name="browser_inject_script",
-                arguments={
-                    "code": _ZHIHU_AUTOFILL_SCRIPT,
-                    "args": {"title": title, "body": body},
-                },
-                context=context,
-            )
-
-
 async def open_publication(
     session: AsyncSession,
     gateway: Any,
@@ -415,17 +373,20 @@ async def open_publication(
 ) -> CreationPublication:
     if publication.status in {"ready", "published", "closed"}:
         return publication
-    target = PUBLISH_TARGETS.get(publication.platform)
-    if target is None:
-        raise ApiError(422, "ABM_VALIDATION_ERROR", "Unknown publishing platform.")
+    manifest = await _resolve_manifest(session, user, publication.platform)
+    target = PUBLISH_TARGETS.get(manifest.id)
+    label = (target or {}).get("label") or manifest.name
+    editor_url = (target or {}).get("editorUrl") or manifest.publish.editor_url
 
-    tags, files, wechat_html = await _load_autofill_payload(session, storage, user.id, publication)
+    tags, files, wechat_html = await _load_autofill_payload(
+        session, storage, user.id, publication, manifest
+    )
     from .playbook import PlaybookRunner, load_playbook_overrides
 
     playbook_overrides = await load_playbook_overrides(session)
 
     browser_session_id = f"pub_{uuid4().hex}"
-    group_title = f"ABM · 发布 · {target['label']}"
+    group_title = f"ABM · 发布 · {label}"
     publication.status = "opening"
     publication.error_code = None
     publication.error_message = None
@@ -450,15 +411,6 @@ async def open_publication(
             "groupTitle": group_title,
             "collapsed": False,
         }
-        from .channels import get_registry
-
-        manifest = get_registry().get(publication.platform)
-        if manifest is None:
-            raise GatewayCallError(
-                "ABM_CHANNEL_UNKNOWN",
-                "Unknown publishing channel.",
-                retryable=False,
-            )
         run = await PlaybookRunner(gateway).run(
             manifest,
             connection_id=connection_id,
@@ -469,7 +421,7 @@ async def open_publication(
                 "html": wechat_html,
                 "tags": " ".join(f"#{tag}" for tag in tags),
                 "files": files,
-                "url": target["editorUrl"],
+                "url": editor_url,
             },
             overrides=playbook_overrides,
         )
@@ -497,7 +449,7 @@ async def open_publication(
     publication.status = "ready"
     publication.browser_session_id = browser_session_id
     publication.connection_id = connection_id
-    publication.target_url = target["editorUrl"]
+    publication.target_url = editor_url
     publication.opened_at = utcnow()
     publication.updated_at = utcnow()
     await session.flush()

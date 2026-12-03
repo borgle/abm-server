@@ -19,7 +19,7 @@ function render(usage) {
   setText("wsUsageCalls", formatNumber(totals.toolCalls || 0));
   setText("wsUsageJobs", formatNumber(totals.videoJobs || 0));
   setText("wsUsageBytes", formatBytes(totals.videoBytes || 0));
-  setText("wsUsagePlan", usage.plan === "pro" ? "Pro" : "Free");
+  setText("wsUsagePlan", usage.plan === "max" ? "Max" : usage.plan === "pro" ? "Pro" : "Free");
   setText("wsUsageCallsMeta", quotas.toolCalls ? `${formatNumber(quotas.toolCalls.used)} / ${formatNumber(quotas.toolCalls.limit)}` : "—");
   setText("wsUsageJobsMeta", quotas.videoJobs ? `${formatNumber(quotas.videoJobs.used)} / ${formatNumber(quotas.videoJobs.limit)}` : "—");
   setText("wsUsageBytesMeta", quotas.videoBytes ? `${formatBytes(quotas.videoBytes.used)} / ${formatBytes(quotas.videoBytes.limit)}` : "—");
@@ -68,6 +68,59 @@ function escapeHtml(value) {
   })[character]);
 }
 
+async function loadBilling() {
+  if (!$("wsWalletBalance")) return;
+  const [summary, referral] = await Promise.allSettled([
+    request("/api/v1/billing/summary"),
+    request("/api/v1/billing/referral"),
+  ]);
+  if (summary.status === "fulfilled") {
+    const balance = summary.value?.wallet?.balance ?? 0;
+    setText("wsWalletBalance", formatNumber(Number(balance) || 0));
+  }
+  if (referral.status === "fulfilled") {
+    setText("wsReferralCode", referral.value?.referral?.code || "—");
+  }
+  const redeemBtn = $("wsRedeemBtn");
+  if (redeemBtn && !redeemBtn.dataset.bound) {
+    redeemBtn.dataset.bound = "1";
+    redeemBtn.addEventListener("click", async () => {
+      const code = $("wsRedeemInput").value.trim();
+      if (!code) return;
+      try {
+        await request("/api/v1/billing/redeem", {
+          method: "POST",
+          body: JSON.stringify({ code }),
+        });
+        $("wsRedeemInput").value = "";
+        toast(t("workspace.redeemSuccess"));
+        await load();
+      } catch {
+        toast(t("workspace.redeemFailed"), true);
+      }
+    });
+  }
+  const claimBtn = $("wsReferralClaimBtn");
+  if (claimBtn && !claimBtn.dataset.bound) {
+    claimBtn.dataset.bound = "1";
+    claimBtn.addEventListener("click", async () => {
+      const code = $("wsReferralClaimInput").value.trim();
+      if (!code) return;
+      try {
+        await request("/api/v1/billing/referral/claim", {
+          method: "POST",
+          body: JSON.stringify({ code }),
+        });
+        $("wsReferralClaimInput").value = "";
+        toast(t("workspace.referralSuccess"));
+        await load();
+      } catch {
+        toast(t("workspace.referralFailed"), true);
+      }
+    });
+  }
+}
+
 async function load() {
   try {
     const [usage, keys] = await Promise.all([
@@ -79,6 +132,7 @@ async function load() {
   } catch {
     toast(t("workspace.loadFailed"), true);
   }
+  await loadBilling();
 }
 
 $("wsUsagePeriod").addEventListener("click", (event) => {

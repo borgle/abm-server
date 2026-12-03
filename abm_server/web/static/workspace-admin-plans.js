@@ -103,7 +103,10 @@ async function load() {
     }
     state.system = system;
     fillPlan("free", state.plans.free || {});
-    if (!singleEdition) fillPlan("pro", state.plans.pro || {});
+    if (!singleEdition) {
+      fillPlan("pro", state.plans.pro || {});
+      fillPlan("max", state.plans.max || {});
+    }
     renderProviders();
     $("wsPlanRetention").textContent = t("workspace.daysValue", { days: system.retentionDays ?? 30 });
     $("wsPlanTrash").textContent = t("workspace.daysValue", { days: system.trashDays ?? 10 });
@@ -159,6 +162,10 @@ async function savePlans() {
         request("/api/v1/admin/plans/pro", {
           method: "PUT",
           body: JSON.stringify(planPayload("pro")),
+        }),
+        request("/api/v1/admin/plans/max", {
+          method: "PUT",
+          body: JSON.stringify(planPayload("max")),
         }),
       ]);
     }

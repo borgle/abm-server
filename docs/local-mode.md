@@ -44,7 +44,7 @@ uvicorn abm_server.main:app --host 127.0.0.1 --port 18050
 | `ABM_EDITION` | `single` | 发行版模式（`single` 或 `hosted`） |
 | `ABM_DATABASE_URL` | `sqlite+aiosqlite:///./abm.db` | 数据库连接串（生产环境推荐 PostgreSQL `postgresql+asyncpg://...`） |
 | `ABM_REDIS_URL` | 空（使用内存协调层） | 可选 Redis 地址（如 `redis://127.0.0.1:6379/0`），启用跨 Worker WebSocket 路由、分布式锁与限流 |
-| `ABM_RENDER_POOL_SIZE` | `2` | `ChromiumRenderPool` 常驻 Headless Chromium 并发 Page 槽位数 |
+| `ABM_RENDER_CONCURRENCY` | `4` | `ChromiumRenderPool` 常驻 Headless Chromium 并发 Page 槽位数 |
 | `ABM_METRICS_TOKEN` | 空 | 访问 `/metrics` Prometheus 端点的可选 Bearer Token（未配置时仅允许内网/回环 IP 或 Admin Session 访问） |
 | `ABM_LOCAL_MAX_CONNECTIONS_PER_KEY` | `3` | 单把 API Key 允许同时在线的 Chrome 扩展连接数 |
 | `ABM_LOCAL_MAX_SESSIONS_PER_CONNECTION` | `2` | 单个浏览器连接允许并行的 MCP 会话租约数 |

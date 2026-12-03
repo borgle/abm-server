@@ -107,6 +107,7 @@
           <option value="" data-i18n="workspace.allPlans">全部套餐</option>
           <option value="free">Free</option>
           <option value="pro">Pro</option>
+          <option value="max">Max</option>
         </select>
         <span class="ws-spacer"></span>
         <span class="ws-hint" id="wsUserCount" style="margin: 0">—</span>
@@ -276,6 +277,36 @@
                 <label class="ws-field"><span data-i18n="workspace.fieldBrowserConnections">浏览器连接数</span><input class="ws-input" data-field="browserConnections" value="2" /></label>
                 <label class="ws-field"><span data-i18n="workspace.fieldBrowserSessions">每连接会话数</span><input class="ws-input" data-field="browserSessions" value="1" /></label>
                 <label class="ws-field"><span data-i18n="workspace.fieldReservedSlots">优先级保留位</span><input class="ws-input" data-field="reservedSlots" value="0" /></label>
+              </div>
+            </div>
+          </article>
+          <article class="ws-card ws-plan-card ws-plan-max" data-plan="max">
+            <div class="ws-plan-head"><div><h2>Max</h2><p data-i18n="workspace.planMaxLead">旗舰套餐 · 多号矩阵与高并发</p></div><span class="ws-badge">Max</span></div>
+            <div class="ws-plan-fields">
+              <label class="ws-field"><span data-i18n="workspace.fieldResearchPages">研究采集 / 月</span><input class="ws-input" data-field="researchPages" value="30000" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldTokens">内置 token / 月</span><input class="ws-input" data-field="tokens" value="10000000" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldGenerations">生成次数 / 日</span><input class="ws-input" data-field="generations" value="300" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldStorage">存储 MB</span><input class="ws-input" data-field="storage" value="20480" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldUpload">单图 MB</span><input class="ws-input" data-field="upload" value="50" /></label>
+            </div>
+            <div class="ws-model-bind">
+              <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.modelBinding">内置模型</h3><p data-i18n="workspace.modelBindingLead">选择连接和模型 ID。</p></div><span class="ws-status ws-status-warn" data-plan-status>—</span></div>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="provider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="model" placeholder="deepseek-reasoner" /></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldFallback">备用模型</span><input class="ws-input" data-field="fallback" data-i18n-placeholder="workspace.fieldOptional" placeholder="可选" /></label>
+            </div>
+            <div class="ws-model-bind">
+              <div class="ws-plan-head" style="margin-bottom: 0"><div><h3 data-i18n="workspace.imageBinding">图片模型</h3><p data-i18n="workspace.imageBindingLead">OpenAI Images 兼容连接，用于封面与配图。</p></div></div>
+              <label class="ws-field"><span data-i18n="workspace.fieldProvider">连接</span><select class="ws-select" data-field="imageProvider"></select></label>
+              <label class="ws-field"><span data-i18n="workspace.fieldModel">模型 ID</span><input class="ws-input" data-field="imageModel" placeholder="gpt-image-1" /></label>
+              <div class="ws-plan-fields">
+                <label class="ws-field"><span data-i18n="workspace.fieldImageGenerations">生图次数 / 日</span><input class="ws-input" data-field="imageGenerations" value="100" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldImageMaxN">单次张数</span><input class="ws-input" data-field="imageMaxN" value="4" /></label>
+              </div>
+              <div class="ws-plan-fields">
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserConnections">浏览器连接数</span><input class="ws-input" data-field="browserConnections" value="10" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldBrowserSessions">每连接会话数</span><input class="ws-input" data-field="browserSessions" value="4" /></label>
+                <label class="ws-field"><span data-i18n="workspace.fieldReservedSlots">优先级保留位</span><input class="ws-input" data-field="reservedSlots" value="1" /></label>
               </div>
             </div>
           </article>

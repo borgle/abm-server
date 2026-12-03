@@ -14,7 +14,7 @@ function card(user) {
         <span class="ws-status ws-status-warn">${escapeHtml(t("workspace.status.pending"))}</span>
       </div>
       <p>${escapeHtml(user.applicationNote || t("workspace.noApplicationNote"))}</p>
-      <div class="ws-approval-meta"><span>${escapeHtml(formatDate(user.createdAt))}</span><span>${escapeHtml(user.planCode === "pro" ? "Pro" : "Free")}</span></div>
+      <div class="ws-approval-meta"><span>${escapeHtml(formatDate(user.createdAt))}</span><span>${escapeHtml(user.planCode === "max" ? "Max" : user.planCode === "pro" ? "Pro" : "Free")}</span></div>
       <div class="ws-approval-actions">
         <button class="ws-btn ws-btn-small ws-btn-danger" type="button" data-approve-action="reject" data-id="${user.id}">${escapeHtml(t("workspace.reject"))}</button>
         <button class="ws-btn ws-btn-small ws-btn-primary" type="button" data-approve-action="approve" data-id="${user.id}">${escapeHtml(t("workspace.approve"))}</button>

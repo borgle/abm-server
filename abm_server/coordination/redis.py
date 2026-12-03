@@ -56,6 +56,47 @@ class RedisCoordinationBackend:
     def events_channel(self) -> str:
         return f"{self.channel}:events"
 
+    @property
+    def peer_by_key_prefix(self) -> str:
+        return f"{self.prefix}:peer_by_key"
+
+    @property
+    def peer_by_user_prefix(self) -> str:
+        return f"{self.prefix}:peer_by_user"
+
+    def _peer_by_key(self, api_key_id: str) -> str:
+        return f"{self.peer_by_key_prefix}:{api_key_id}"
+
+    def _peer_by_user(self, user_id: str) -> str:
+        return f"{self.peer_by_user_prefix}:{user_id}"
+
+    async def _remember_route(self, payload: dict[str, str], encoded: str) -> None:
+        assert self._redis is not None
+        async with self._redis.pipeline(transaction=False) as pipe:
+            pipe.hset(self.peers_key, payload["connectionId"], encoded)
+            pipe.expire(self.peers_key, 3600)
+            if payload.get("apiKeyId"):
+                key = self._peer_by_key(payload["apiKeyId"])
+                pipe.set(key, encoded, ex=3600)
+            if payload.get("userId"):
+                key = self._peer_by_user(payload["userId"])
+                pipe.set(key, encoded, ex=3600)
+            await pipe.execute()
+
+    async def _touch_route(self, encoded: str) -> None:
+        assert self._redis is not None
+        try:
+            data = json.loads(encoded)
+        except (TypeError, ValueError):
+            return
+        keys = [self.peers_key]
+        if data.get("apiKeyId"):
+            keys.append(self._peer_by_key(str(data["apiKeyId"])))
+        if data.get("userId"):
+            keys.append(self._peer_by_user(str(data["userId"])))
+        for key in keys:
+            await self._redis.expire(key, 3600)
+
     async def start(self) -> None:
         try:
             from redis.asyncio import from_url
@@ -89,13 +130,22 @@ class RedisCoordinationBackend:
             "apiKeyId": route.api_key_id,
             "nodeId": self.node_id,
         }
-        await self._redis.hset(self.peers_key, route.connection_id, json.dumps(payload))
-        await self._redis.expire(self.peers_key, 3600)
+        await self._remember_route(payload, json.dumps(payload))
 
     async def unregister_peer(self, connection_id: str) -> None:
-        self._peers.pop(connection_id, None)
+        route = self._peers.pop(connection_id, None)
         if self._redis is not None:
             await self._redis.hdel(self.peers_key, connection_id)
+            if route is not None:
+                for key in (
+                    self._peer_by_key(route.api_key_id) if route.api_key_id else "",
+                    self._peer_by_user(route.user_id) if route.user_id else "",
+                ):
+                    if not key:
+                        continue
+                    current = await self._redis.get(key)
+                    if current and self._route(current).connection_id == connection_id:
+                        await self._redis.delete(key)
 
     async def lookup(self, identifier: str) -> PeerRoute | None:
         local = self._peers.get(identifier)
@@ -104,7 +154,12 @@ class RedisCoordinationBackend:
         if self._redis is None:
             return None
         raw = await self._redis.hget(self.peers_key, identifier)
+        if not raw:
+            raw = await self._redis.get(self._peer_by_key(identifier))
+        if not raw:
+            raw = await self._redis.get(self._peer_by_user(identifier))
         if raw:
+            await self._touch_route(raw)
             return self._route(raw)
         for candidate in await self._redis.hvals(self.peers_key):
             try:
@@ -112,6 +167,7 @@ class RedisCoordinationBackend:
             except (TypeError, ValueError):
                 continue
             if identifier in {data.get("apiKeyId"), data.get("userId")}:
+                await self._touch_route(candidate)
                 return self._route(candidate)
         return None
 
@@ -180,6 +236,23 @@ class RedisCoordinationBackend:
             str(error.get("code") or "ABM_TOOL_EXECUTION_FAILED"),
             str(error.get("message") or "Remote tool execution failed."),
         )
+
+    async def acquire_lock(self, key: str, ttl_ms: int = 10000) -> str | None:
+        if self._redis is None:
+            return None
+        token = uuid4().hex
+        acquired = await self._redis.set(key, token, nx=True, px=max(1, int(ttl_ms)))
+        return token if acquired else None
+
+    async def release_lock(self, key: str, token: str) -> bool:
+        if self._redis is None or not token:
+            return False
+        script = (
+            "if redis.call('get', KEYS[1]) == ARGV[1] then "
+            "return redis.call('del', KEYS[1]) else return 0 end"
+        )
+        released = await self._redis.eval(script, 1, key, token)
+        return bool(released)
 
     def _node_channel(self, node_id: str) -> str:
         return f"{self.channel}:node:{node_id}"

@@ -160,6 +160,25 @@
           <div class="ws-card-head"><div><h2 data-i18n="workspace.usageWarnings">用量提醒</h2><p data-i18n="workspace.usageWarningsLead">达到 80% 时通过站内通知提醒。</p></div></div>
           <div id="wsUsageWarnings"><div class="ws-empty" data-i18n="workspace.loading">读取中…</div></div>
         </article>
+        {% if edition.multi_user %}
+        <article class="ws-card ws-card-pad" id="wsWalletCard">
+          <div class="ws-card-head"><div><h2 data-i18n="workspace.walletTitle">积分钱包与兑换</h2><p data-i18n="workspace.walletLead">套餐额度用尽后自动使用永久积分。</p></div><span class="ws-pill" id="wsWalletBalance">—</span></div>
+          <div class="ws-list">
+            <div class="ws-list-row"><span><b data-i18n="workspace.redeemCode">兑换码</b><small data-i18n="workspace.redeemLead">输入兑换码领取套餐时长或积分。</small></span></div>
+          </div>
+          <div class="ws-actions" style="margin-top: 8px">
+            <input class="ws-input" id="wsRedeemInput" data-i18n-placeholder="workspace.redeemPlaceholder" placeholder="ABM-XXXX-XXXX-XXXX" />
+            <button class="ws-btn ws-btn-small ws-btn-primary" type="button" id="wsRedeemBtn" data-i18n="workspace.redeemBtn">兑换</button>
+          </div>
+          <div class="ws-list" style="margin-top: 12px">
+            <div class="ws-list-row"><span><b data-i18n="workspace.referralTitle">我的邀请码</b><small id="wsReferralCode">—</small></span></div>
+          </div>
+          <div class="ws-actions" style="margin-top: 8px">
+            <input class="ws-input" id="wsReferralClaimInput" data-i18n-placeholder="workspace.referralPlaceholder" placeholder="输入好友邀请码" />
+            <button class="ws-btn ws-btn-small" type="button" id="wsReferralClaimBtn" data-i18n="workspace.referralClaimBtn">领取奖励</button>
+          </div>
+        </article>
+        {% endif %}
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.creationUsage">创作用量</h2><p data-i18n="workspace.creationUsageLead">创作台运行后在这里接入。</p></div><span class="ws-status ws-status-warn" data-i18n="workspace.notEnabled">未启用</span></div>
           <div class="ws-empty" style="border:0; padding: 8px 0" data-i18n="workspace.creationUsageEmpty">检索页数、内置 token 和存储会在创作台启用后显示。</div>

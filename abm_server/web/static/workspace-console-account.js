@@ -16,7 +16,7 @@ function fillUser(user) {
   setText("wsAccountEmail", user.email);
   setText("wsAccountAvatar", (user.displayName || "U").slice(0, 1));
   setText("wsAccountRole", user.role === "admin" ? t("workspace.adminRole") : t("workspace.userRole"));
-  setText("wsAccountPlan", user.planCode === "pro" ? "Pro" : "Free");
+  setText("wsAccountPlan", user.planCode === "max" ? "Max" : user.planCode === "pro" ? "Pro" : "Free");
   const status = $("wsAccountEmailStatus");
   if (status) {
     status.innerHTML = user.emailVerifiedAt

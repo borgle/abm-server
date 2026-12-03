@@ -104,3 +104,14 @@ async def test_daily_usage_aggregates_tool_calls_and_video(tmp_path) -> None:
         )
     finally:
         await database.dispose()
+
+
+def test_max_plan_receives_paid_usage_quotas(settings) -> None:
+    from abm_server.usage.quotas import quota_for_plan
+
+    max_quota = quota_for_plan("max", settings)
+    pro_quota = quota_for_plan("pro", settings)
+    free_quota = quota_for_plan("free", settings)
+    assert max_quota == pro_quota
+    assert max_quota["toolCalls"] > free_quota["toolCalls"]
+    assert max_quota["videoJobs"] > free_quota["videoJobs"]

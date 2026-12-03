@@ -126,7 +126,7 @@ graph TB
 
 1. **`paged_cards` (`PagedCardsRenderer`)**：
    - 支持任意画布比例（`3:4`、`4:5`、`1:1`、`16:9`、`9:16`）与自定义 CSS 变量（自动通过 `sanitize_css_color()` 消毒防范 CSS/XSS 注入）。
-   - 底层依托 **`ChromiumRenderPool` (`abm_server/creation/render_pool.py`)**：在进程生命周期内维护常驻 Headless Chromium 实例与并发 Page 槽位（`ABM_RENDER_POOL_SIZE`，默认 2），每次渲染完毕自动清空 DOM 与上下文，在 FastAPI `lifespan` 关闭时优雅回收进程，并在无浏览器环境下自动降级至纯 Pillow 排版绘制。
+   - 底层依托 **`ChromiumRenderPool` (`abm_server/creation/render_pool.py`)**：在进程生命周期内维护常驻 Headless Chromium 实例与并发 Page 槽位（`ABM_RENDER_CONCURRENCY`，默认 4），每次渲染完毕自动清空 DOM 与上下文，在 FastAPI `lifespan` 关闭时优雅回收进程；未安装 Playwright/Chromium 时返回结构化 `503 ABM_CREATION_RENDER_UNAVAILABLE`，引导安装运行环境后重试，不进行纯 Pillow 版式降级绘制。
 2. **`inline_html` (`InlineHtmlRenderer`)**：
    - 基于 `markdown-it-py` (`html=False`) 解析 AST 并生成 100% 内联 CSS 的富文本 HTML，天然兼容微信公众号等严苛过滤外部样式表的编辑器。
 3. **`structured_text` (`StructuredTextRenderer`)**：

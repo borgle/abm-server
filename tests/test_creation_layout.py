@@ -197,3 +197,39 @@ async def test_open_publication_autofills_cards_and_text(tmp_path) -> None:
         assert "browser_set_files" in tool_names
         assert "browser_inject_script" in tool_names
     await database.dispose()
+
+
+async def test_custom_channel_publication_runs_its_playbook(tmp_path) -> None:
+    from abm_server.creation.channels import create_channel
+
+    settings, database, user, asset = await _seed(tmp_path)
+    gateway = _FakeGateway()
+    async with database.sessions() as session:
+        await create_channel(
+            session,
+            user,
+            {
+                "id": "acme_blog",
+                "name": "Acme Blog",
+                "content": {"platform": "acme_blog", "supportsHtml": True},
+                "render": {"renderer": "inline_html"},
+                "publish": {
+                    "editorUrl": "https://example.com/new",
+                    "steps": [
+                        {"action": "fill", "selector": "#title", "value": "{title}"},
+                        {"action": "clipboard", "value": "{body}"},
+                    ],
+                },
+            },
+        )
+        pub = await create_publication(session, user, asset_id=asset.id, platform="acme_blog")
+        assert pub.target_url == "https://example.com/new"
+        opened = await open_publication(session, gateway, user, pub)
+        await session.commit()
+
+        assert opened.status == "ready"
+        actions = [name for name, _ in gateway.calls]
+        assert actions[0] == "browser_navigate"
+        assert "browser_inject_script" in actions
+        assert gateway.calls[0][1]["url"] == "https://example.com/new"
+    await database.dispose()

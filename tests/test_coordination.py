@@ -64,3 +64,24 @@ async def test_gateway_registers_and_unregisters_peers() -> None:
     await backend.register_peer(PeerRoute("c9", "u9", "k9", backend.node_id))
     assert await backend.lookup("c9") is not None
     await backend.unregister_peer("c9")
+
+
+async def test_keyed_lock_pool_reclaims_idle_keys() -> None:
+    from abm_server.concurrency import KeyedLockPool
+
+    pool = KeyedLockPool()
+    async with pool.hold("tenant-a"):
+        assert "tenant-a" in pool._locks
+        assert pool._refs["tenant-a"] == 1
+    assert "tenant-a" not in pool._locks
+    assert "tenant-a" not in pool._refs
+
+    async def holder() -> None:
+        async with pool.hold("tenant-b"):
+            assert "tenant-b" in pool._locks
+
+    import asyncio
+
+    await asyncio.gather(holder(), holder())
+    assert "tenant-b" not in pool._locks
+    assert "tenant-b" not in pool._refs
