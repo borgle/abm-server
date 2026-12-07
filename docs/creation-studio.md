@@ -49,8 +49,8 @@ ABM Creation Studio v2.0 不再局限于单一平台，而是构建了一套**�
 | `xiaohongshu` | 小红书图文 | `paged_cards` | `3:4` (`1080x1440`) 封面+内页 PNG 卡片 | `https://creator.xiaohongshu.com/publish/publish` |
 | `wechat` | 微信公众号 | `inline_html` | 内联样式富文本 HTML + 独立图片资源包 | `https://mp.weixin.qq.com/` |
 | `zhihu` | 知乎专栏 | `inline_html` | 内联样式长文 HTML + 导语摘要 | `https://zhuanlan.zhihu.com/write` |
-| `bilibili` | B 站专栏 | `structured_text` | 结构化长文 Markdown + 封面建议 | `https://member.bilibili.com/platform/upload/text/create` |
-| `douyin` | 抖音图文 | `paged_cards` | `3:4` (`1080x1440`) 竖版图文卡片 | `https://creator.douyin.com/creator-micro/content/upload` |
+| `shipinhao` | 微信视频号 | `storyboard_script` | 分镜口播表格 (`storyboard.md`) + 提词稿 | `https://channels.weixin.qq.com/platform/post/create` |
+| `x_thread` | X (Twitter) Thread | `structured_text` | 按 `280` 字符切分的编号推文串 | `https://x.com/compose/post` |
 | `linkedin_carousel` | LinkedIn Carousel | `paged_cards` | `4:5` (`1080x1350`) 职场轮播卡片 | `https://www.linkedin.com/feed/?shareActive=true` |
 | `newsletter_html` | Newsletter | `inline_html` | 邮件兼容的内联样式 HTML | `https://www.substack.com/publish/post` |
 

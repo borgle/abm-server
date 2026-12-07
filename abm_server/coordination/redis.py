@@ -135,6 +135,10 @@ class RedisCoordinationBackend:
     async def unregister_peer(self, connection_id: str) -> None:
         route = self._peers.pop(connection_id, None)
         if self._redis is not None:
+            if route is None:
+                raw = await self._redis.hget(self.peers_key, connection_id)
+                if raw:
+                    route = self._route(raw)
             await self._redis.hdel(self.peers_key, connection_id)
             if route is not None:
                 for key in (
