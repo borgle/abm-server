@@ -33,7 +33,7 @@ graph TB
 
     subgraph Core["abm-server 核心服务 (FastAPI)"]
         Auth["认证与安全层<br/>Cookie+CSRF / API Key / OAuth 2.1 PKCE"]
-        SPI["发行版插件桥 (abm_server.spi)<br/>SingleUserPlugin | HostedEditionPlugin"]
+        SPI["发行版插件桥 (abm_server.spi)<br/>SingleEditionPlugin | HostedEditionPlugin"]
         Coord["协调后端 (abm_server.coordination)<br/>InMemory | Redis Pub/Sub + Lock + RateLimit"]
         GW["扩展网关 (ExtensionGateway)<br/>多浏览器连接池 / 会话租约 / 优先级预留槽"]
         MCP["MCP 服务 (/mcp, /mcp/public)<br/>23 browser_* + 4 account_* + 12 creation_*"]
@@ -85,7 +85,7 @@ graph TB
 
 `abm-server` 通过 `EditionPlugin` Protocol 定义所有与发行版相关的策略钩子，并通过 `load_edition_plugin(edition_name)` 解析：
 
-- **`ABM_EDITION=single`（默认）**：加载内置 `SingleUserPlugin`。
+- **`ABM_EDITION=single`（默认）**：加载内置 `SingleEditionPlugin`。
   - 单管理员运行，禁止自助注册。
   - 配额由 `LocalQuotaPolicy`（读取 `ABM_LOCAL_*` 环境变量）控制。
   - 模型绑定读取 `creation_config.local`；所有内置与扩展排版主题全部解锁，允许自由修改或隐藏品牌角标，自定义渠道数量无上限（`None`）。

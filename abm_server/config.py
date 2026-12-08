@@ -80,6 +80,12 @@ class Settings(BaseSettings):
     local_image_max_n: int = Field(default=4, ge=1, le=4)
     local_storage_bytes: int = Field(default=0, ge=0)
     local_research_pages_per_month: int = Field(default=0, ge=0)
+    # Monthly MCP usage caps. 0 means unlimited, so the single edition never
+    # inherits the commercial free-plan tool/video quotas by accident.
+    local_tool_calls_per_month: int = Field(default=0, ge=0)
+    local_video_bytes_per_month: int = Field(default=0, ge=0)
+    local_video_jobs_per_month: int = Field(default=0, ge=0)
+    local_max_active_keys: int = Field(default=10, ge=1)
     local_browser_connections: int = Field(default=5, ge=1)
     local_browser_sessions: int = Field(default=3, ge=1)
     local_reserved_priority_slots: int = Field(default=1, ge=0)

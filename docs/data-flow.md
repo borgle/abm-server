@@ -9,7 +9,7 @@ sequenceDiagram
     participant DB as SQLite / PostgreSQL
 
     Note over Server,DB: 启动阶段 (lifespan)
-    Server->>Server: load_edition_plugin() -> SingleUserPlugin 或 HostedEditionPlugin
+    Server->>Server: load_edition_plugin() -> SingleEditionPlugin 或 HostedEditionPlugin
     Server->>DB: initialize_identity_state()
     DB-->>Server: 若无管理员且配置了 ABM_BOOTSTRAP_ADMIN_*，创建唯一 active 管理员
 

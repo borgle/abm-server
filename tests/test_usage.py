@@ -69,6 +69,15 @@ async def test_daily_usage_aggregates_tool_calls_and_video(tmp_path) -> None:
             settings=settings,
         )
         assert "tool_calls" in exceeded
+        assert (
+            await service.exceeded_metrics(
+                user_id=user_id,
+                api_key_id=key_id,
+                plan="local",
+                settings=settings,
+            )
+            == []
+        )
         settings.quota_enforcement = "soft"
         assert (
             await service.exceeded_metrics(
@@ -115,3 +124,39 @@ def test_max_plan_receives_paid_usage_quotas(settings) -> None:
     assert max_quota == pro_quota
     assert max_quota["toolCalls"] > free_quota["toolCalls"]
     assert max_quota["videoJobs"] > free_quota["videoJobs"]
+
+
+def test_local_plan_ignores_commercial_free_quotas(settings) -> None:
+    from abm_server.usage.quotas import quota_for_plan
+
+    settings.quota_tool_calls_free = 1
+    settings.quota_video_bytes_free = 1
+    settings.quota_video_jobs_free = 1
+
+    local_quota = quota_for_plan("local", settings)
+    assert local_quota == {"toolCalls": 0, "videoBytes": 0, "videoJobs": 0}
+
+    status = quota_status(
+        {"toolCalls": 10, "videoJobs": 3, "videoBytes": 2048},
+        local_quota,
+    )
+    for item in status.values():
+        assert item["over"] is False
+        assert item["percent"] == 0.0
+
+    settings.local_tool_calls_per_month = 100
+    assert quota_for_plan("local", settings)["toolCalls"] == 100
+
+
+def test_local_plan_ignores_commercial_free_key_cap(settings) -> None:
+    from abm_server.api_keys.service import key_limit_for_user
+
+    user = User(
+        email="owner@example.com",
+        password_hash="unused",
+        display_name="Owner",
+        plan_code=PlanCode.FREE,
+    )
+    settings.max_active_keys_free = 2
+    settings.local_max_active_keys = 10
+    assert key_limit_for_user(user, settings) == 10
