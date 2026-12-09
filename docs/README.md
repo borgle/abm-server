@@ -17,6 +17,6 @@
 5. **[单用户本地部署指南 (`local-mode.md`)](./local-mode.md)**
    - `ABM_EDITION=single` 启动流程、环境变量参考、本地配额、常驻渲染池与 Redis 协调层配置。
 6. **[MCP 与 AI Agent 接入指南 (`mcp-agent-guide.md`)](./mcp-agent-guide.md)**
-   - Claude Code / Cursor / Codex 等客户端通过 `/mcp` 或 `/mcp/public` 接入 39 个浏览器与多渠道创作工具的完整配置与工作流示例。
+   - Claude Code / Cursor / Codex 等客户端通过 `/mcp` 或 `/mcp/public` 接入 46 个浏览器、创作与账号工具的完整配置与工作流示例（`/mcp/public` 仅 1 个自注册工具）。
 7. **[Web 控制台与 UI 设计规范 (`ui-design-system.md`)](./ui-design-system.md)**
    - Editorial Studio 视觉规范、色彩 Token、排版层级与响应式工作台布局。

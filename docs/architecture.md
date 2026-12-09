@@ -36,7 +36,7 @@ graph TB
         SPI["发行版插件桥 (abm_server.spi)<br/>SingleEditionPlugin | HostedEditionPlugin"]
         Coord["协调后端 (abm_server.coordination)<br/>InMemory | Redis Pub/Sub + Lock + RateLimit"]
         GW["扩展网关 (ExtensionGateway)<br/>多浏览器连接池 / 会话租约 / 优先级预留槽"]
-        MCP["MCP 服务 (/mcp, /mcp/public)<br/>23 browser_* + 4 account_* + 12 creation_*"]
+        MCP["MCP 服务 (/mcp, /mcp/public)<br/>24 browser_* + 10 creation_* + 7 account/api_key_*"]
         Video["视频投递服务 (VideoService)<br/>URL 直连 / Bridge 20MB 分片 / 跨节点回源"]
         Obs["可观测性 (Observability)<br/>/metrics (受保护) + /healthz"]
     end

@@ -37,7 +37,7 @@ sequenceDiagram
     WorkerB->>Redis: 注册连接路由 abm:conn:{connectionId} -> workerB
     WorkerB-->>Ext: session.ready (connectionId)
 
-    Agent->>WorkerA: POST /mcp (tools/call: browser_snapshot)
+    Agent->>WorkerA: POST /mcp (tools/call: browser_extract_data)
     WorkerA->>Redis: 查询连接所在节点 -> workerB
     WorkerA->>Redis: Pub/Sub 发布 RPC 请求至 abm:node:workerB
     Redis->>WorkerB: 投递 tool.invoke
