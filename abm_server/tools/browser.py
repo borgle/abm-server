@@ -333,6 +333,53 @@ TOOLS: tuple[types.Tool, ...] = (
         ["events"],
     ),
     _tool(
+        "browser_screenshot",
+        "Capture a screenshot through CDP and return it as an image content block. "
+        "Modes: viewport (default), fullPage, or element (with selector). "
+        "Images are JPEG by default and downscaled to maxWidth to keep payloads small.",
+        {
+            "mode": {
+                "type": "string",
+                "enum": ["viewport", "fullPage", "element"],
+                "default": "viewport",
+                "description": (
+                    "viewport: visible area; fullPage: whole document height; "
+                    "element: bounding box of selector (scrolled into view first)."
+                ),
+            },
+            "selector": {
+                "type": "string",
+                "description": "CSS selector; required when mode is element.",
+            },
+            "format": {
+                "type": "string",
+                "enum": ["jpeg", "png"],
+                "default": "jpeg",
+                "description": "Image encoding. JPEG is smaller; PNG is lossless.",
+            },
+            "quality": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100,
+                "default": 70,
+                "description": "JPEG quality.",
+            },
+            "maxWidth": {
+                "type": "integer",
+                "description": "Downscale so width fits this value (default 1280, 0 disables).",
+            },
+            "maxHeight": {
+                "type": "integer",
+                "description": "Trim fullPage captures to this height (0 keeps everything).",
+            },
+            "downloadAs": {
+                "type": "string",
+                "description": "Optional file name; also saves the image to the download folder.",
+            },
+            "tabId": _tab_id,
+        },
+    ),
+    _tool(
         "browser_set_files_native",
         "Inject local absolute-path files into a file input through CDP. "
         "Preferred for large local files because bytes stay on the user's machine.",

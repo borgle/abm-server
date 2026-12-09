@@ -179,9 +179,18 @@ def _validation_error_result(exc: ValidationError | ValueError) -> types.CallToo
 
 
 def _normalize_extension_result(payload: dict[str, Any]) -> types.CallToolResult:
-    content: list[types.TextContent] = []
+    content: list[types.ContentBlock] = []
     for item in payload.get("content", []):
         if isinstance(item, dict):
+            # browser_screenshot 返回图片：转成 MCP ImageContent，模型才能真的"看到"图。
+            if item.get("type") == "image":
+                data = item.get("data")
+                mime_type = item.get("mimeType")
+                if isinstance(data, str) and data and isinstance(mime_type, str) and mime_type:
+                    content.append(
+                        types.ImageContent(type="image", data=data, mimeType=mime_type)
+                    )
+                    continue
             text = item.get("text")
             if isinstance(text, str):
                 content.append(types.TextContent(type="text", text=text))
