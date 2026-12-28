@@ -34,6 +34,7 @@ from .identity import (
     User,
 )
 from .oauth import (
+    McpAgent,
     OAuthAccessToken,
     OAuthAuthorizationCode,
     OAuthClient,
@@ -71,6 +72,7 @@ __all__ = [
     "CreationSource",
     "CreditLedgerEntry",
     "ExternalIdentity",
+    "McpAgent",
     "OAuthAccessToken",
     "OAuthAuthorizationCode",
     "OAuthClient",

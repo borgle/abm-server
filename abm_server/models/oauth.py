@@ -20,6 +20,28 @@ from ..database import Base
 from .base import new_id, utcnow
 
 
+class McpAgent(Base):
+    __tablename__ = "mcp_agents"
+    __table_args__ = (
+        Index("ix_mcp_agents_user_revoked", "user_id", "revoked_at"),
+        Index("ix_mcp_agents_user_client", "user_id", "client_id"),
+    )
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    client_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    connection_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="all")
+    connection_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_reason: Mapped[str | None] = mapped_column(String(32))
+
+
 class OAuthClient(Base):
     __tablename__ = "oauth_clients"
     __table_args__ = (Index("ix_oauth_clients_created_at", "created_at"),)
@@ -59,6 +81,7 @@ class OAuthAuthorizationCode(Base):
     __table_args__ = (
         UniqueConstraint("code_hash", name="uq_oauth_authorization_codes_code_hash"),
         Index("ix_oauth_authorization_codes_expires_at", "expires_at"),
+        Index("ix_oauth_authorization_codes_agent_id", "agent_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -67,9 +90,10 @@ class OAuthAuthorizationCode(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    agent_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("mcp_agents.id", ondelete="CASCADE"), nullable=False
+    )
     scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    connection_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
-    connection_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     code_challenge: Mapped[str] = mapped_column(String(128), nullable=False)
     redirect_uri: Mapped[str] = mapped_column(Text, nullable=False)
     redirect_uri_provided_explicitly: Mapped[bool] = mapped_column(
@@ -87,6 +111,7 @@ class OAuthAccessToken(Base):
         UniqueConstraint("token_hash", name="uq_oauth_access_tokens_token_hash"),
         Index("ix_oauth_access_tokens_user_revoked", "user_id", "revoked_at"),
         Index("ix_oauth_access_tokens_expires_at", "expires_at"),
+        Index("ix_oauth_access_tokens_agent_id", "agent_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -95,9 +120,10 @@ class OAuthAccessToken(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    agent_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("mcp_agents.id", ondelete="CASCADE"), nullable=False
+    )
     scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    connection_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
-    connection_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     resource: Mapped[str | None] = mapped_column(Text)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
@@ -110,6 +136,7 @@ class OAuthRefreshToken(Base):
         UniqueConstraint("token_hash", name="uq_oauth_refresh_tokens_token_hash"),
         Index("ix_oauth_refresh_tokens_user_revoked", "user_id", "revoked_at"),
         Index("ix_oauth_refresh_tokens_expires_at", "expires_at"),
+        Index("ix_oauth_refresh_tokens_agent_id", "agent_id"),
     )
 
     id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
@@ -118,9 +145,10 @@ class OAuthRefreshToken(Base):
     user_id: Mapped[str] = mapped_column(
         String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
     )
+    agent_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("mcp_agents.id", ondelete="CASCADE"), nullable=False
+    )
     scopes: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
-    connection_mode: Mapped[str] = mapped_column(String(16), nullable=False, default="auto")
-    connection_ids: Mapped[list[str]] = mapped_column(JSON, nullable=False, default=list)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
@@ -128,6 +156,7 @@ class OAuthRefreshToken(Base):
 
 
 __all__ = [
+    "McpAgent",
     "OAuthAccessToken",
     "OAuthAuthorizationCode",
     "OAuthClient",
