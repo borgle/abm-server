@@ -4,6 +4,7 @@ import asyncio
 from datetime import timedelta
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 from abm_server.database import Database
@@ -214,3 +215,233 @@ async def test_revoke_delete_status_and_key_unlink(database: Database) -> None:
 
         payloads = await list_agents(session, user_id)
         assert payloads == []
+
+
+ADMIN_EMAIL = "admin@example.com"
+ADMIN_PASSWORD = "admin-password-123"
+
+
+def _login_headers(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": ADMIN_PASSWORD},
+    )
+    assert response.status_code == 200, response.text
+    return {
+        "X-CSRF-Token": response.json()["csrfToken"],
+        "Origin": "http://testserver",
+    }
+
+
+async def _admin_id(database: Database) -> str:
+    async with database.sessions() as session:
+        user = await session.scalar(select(User).where(User.email == ADMIN_EMAIL))
+        assert user is not None
+        return user.id
+
+
+async def _seed_api_agent(
+    database: Database,
+    *,
+    user_id: str,
+    client_id: str = "console-client",
+    name: str = "Console Agent",
+    mode: str = "all",
+    ids: list[str] | None = None,
+    revoked: bool = False,
+    valid_refresh: bool = True,
+) -> str:
+    async with database.sessions() as session:
+        agent = McpAgent(
+            user_id=user_id,
+            client_id=client_id,
+            name=name,
+            connection_mode=mode,
+            connection_ids=list(ids or []),
+            revoked_at=utcnow() if revoked else None,
+            revoked_reason="user" if revoked else None,
+        )
+        session.add(agent)
+        await session.flush()
+        if valid_refresh and not revoked:
+            session.add(
+                OAuthRefreshToken(
+                    token_hash=f"refresh-{agent.id}",
+                    client_id=client_id,
+                    user_id=user_id,
+                    agent_id=agent.id,
+                    scopes=["browser"],
+                    expires_at=utcnow() + timedelta(hours=1),
+                )
+            )
+        await session.commit()
+        return agent.id
+
+
+def test_agents_api_crud_and_validation(
+    admin_client: TestClient,
+    admin_database: Database,
+) -> None:
+    headers = _login_headers(admin_client)
+    user_id = asyncio.run(_admin_id(admin_database))
+
+    active = admin_client.post("/api/v1/api-keys", json={"name": "Runtime A"}, headers=headers)
+    assert active.status_code == 201
+    active_id = active.json()["id"]
+    agent_id = asyncio.run(
+        _seed_api_agent(admin_database, user_id=user_id, client_id="console-client")
+    )
+
+    async def seed_foreign() -> tuple[str, str]:
+        async with admin_database.sessions() as session:
+            foreign = User(
+                email="foreign@example.com",
+                password_hash="hash",
+                display_name="Foreign",
+                status=UserStatus.ACTIVE,
+            )
+            session.add(foreign)
+            await session.flush()
+            foreign_key = ApiKey(
+                user_id=foreign.id,
+                name="Foreign Key",
+                public_prefix="abm_foreign",
+                key_hash="hash-foreign",
+            )
+            session.add(foreign_key)
+            await session.flush()
+            foreign_agent = McpAgent(
+                user_id=foreign.id,
+                client_id="foreign-client",
+                name="Foreign Agent",
+            )
+            session.add(foreign_agent)
+            await session.commit()
+            return foreign_key.id, foreign_agent.id
+
+    foreign_key_id, foreign_agent_id = asyncio.run(seed_foreign())
+
+    listed = admin_client.get("/api/v1/mcp-agents")
+    assert listed.status_code == 200
+    items = listed.json()
+    assert [item["id"] for item in items] == [agent_id]
+    assert items[0]["connectionMode"] == "all"
+    assert items[0]["status"] == "active"
+
+    patched = admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={
+            "name": "Renamed",
+            "connectionMode": "selected",
+            "connectionIds": [active_id, active_id],
+        },
+        headers=headers,
+    )
+    assert patched.status_code == 200, patched.text
+    assert patched.json()["name"] == "Renamed"
+    assert patched.json()["connectionMode"] == "selected"
+    assert patched.json()["connectionIds"] == [active_id]
+    assert patched.json()["connectionKeys"][0]["id"] == active_id
+
+    for payload in (
+        {"connectionMode": "all", "connectionIds": [active_id]},
+        {"connectionMode": "pinned"},
+        {"connectionMode": "selected", "connectionIds": [foreign_key_id]},
+        {"name": "   "},
+        {"name": "x" * 121},
+        {"connectionIds": "not-a-list"},
+    ):
+        response = admin_client.patch(
+            f"/api/v1/mcp-agents/{agent_id}", json=payload, headers=headers
+        )
+        assert response.status_code == 400, (payload, response.text)
+        assert response.json()["error"]["code"] == "ABM_VALIDATION_ERROR"
+
+    foreign_patch = admin_client.patch(
+        f"/api/v1/mcp-agents/{foreign_agent_id}",
+        json={"name": "Hijacked"},
+        headers=headers,
+    )
+    assert foreign_patch.status_code == 404
+
+    csrf_missing = admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={"name": "No CSRF"},
+        headers={"Origin": "http://testserver"},
+    )
+    assert csrf_missing.status_code == 403
+
+    active_delete = admin_client.delete(f"/api/v1/mcp-agents/{agent_id}", headers=headers)
+    assert active_delete.status_code == 409
+    assert active_delete.json()["error"]["code"] == "ABM_AGENT_ACTIVE"
+
+    revoked = admin_client.post(f"/api/v1/mcp-agents/{agent_id}/revoke", headers=headers)
+    assert revoked.status_code == 200, revoked.text
+    assert revoked.json()["status"] == "revoked"
+    assert revoked.json()["revokedReason"] == "user"
+
+    inactive_patch = admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}", json={"name": "Too late"}, headers=headers
+    )
+    assert inactive_patch.status_code == 409
+    assert inactive_patch.json()["error"]["code"] == "ABM_AGENT_INACTIVE"
+
+    deleted = admin_client.delete(f"/api/v1/mcp-agents/{agent_id}", headers=headers)
+    assert deleted.status_code == 204
+    assert admin_client.get("/api/v1/mcp-agents").json() == []
+
+    expired_id = asyncio.run(
+        _seed_api_agent(
+            admin_database,
+            user_id=user_id,
+            client_id="expired-client",
+            name="Expired",
+            valid_refresh=False,
+        )
+    )
+    expired = admin_client.get("/api/v1/mcp-agents").json()
+    assert expired[0]["id"] == expired_id and expired[0]["status"] == "expired"
+    expired_patch = admin_client.patch(
+        f"/api/v1/mcp-agents/{expired_id}", json={"name": "Nope"}, headers=headers
+    )
+    assert expired_patch.status_code == 409
+    assert expired_patch.json()["error"]["code"] == "ABM_AGENT_INACTIVE"
+    expired_delete = admin_client.delete(f"/api/v1/mcp-agents/{expired_id}", headers=headers)
+    assert expired_delete.status_code == 204
+
+    bad_json = admin_client.patch(
+        f"/api/v1/mcp-agents/{foreign_agent_id}",
+        content="not-json",
+        headers={**headers, "Content-Type": "application/json"},
+    )
+    assert bad_json.status_code == 400
+
+
+def test_revoking_api_key_unlinks_agents(
+    admin_client: TestClient,
+    admin_database: Database,
+) -> None:
+    headers = _login_headers(admin_client)
+    user_id = asyncio.run(_admin_id(admin_database))
+    key = admin_client.post("/api/v1/api-keys", json={"name": "Bound"}, headers=headers)
+    assert key.status_code == 201
+    key_id = key.json()["id"]
+    agent_id = asyncio.run(
+        _seed_api_agent(
+            admin_database,
+            user_id=user_id,
+            client_id="unlink-client",
+            mode="selected",
+            ids=[key_id],
+        )
+    )
+    revoked = admin_client.delete(f"/api/v1/api-keys/{key_id}", headers=headers)
+    assert revoked.status_code == 204
+
+    async def binding() -> tuple[str, list[str]]:
+        async with admin_database.sessions() as session:
+            agent = await session.get(McpAgent, agent_id)
+            assert agent is not None
+            return agent.connection_mode, list(agent.connection_ids)
+
+    assert asyncio.run(binding()) == ("selected", [])

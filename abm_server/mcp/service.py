@@ -80,6 +80,7 @@ from ..storage import ObjectStorage, build_storage
 from ..tiers import tier_for
 from ..usage import UsageService
 from ..video import VideoError, VideoService
+from .agents import remove_key_from_agents
 from .oauth import OAuthService
 from .tools import (
     ADMIN_TOOL_BY_NAME,
@@ -882,6 +883,7 @@ class McpService:
             if user is None:
                 raise ApiError(404, "ABM_NOT_FOUND", "Account not found.")
             key = await revoke_api_key(db, user=user, key_id=key_id)
+            await remove_key_from_agents(db, user_id=user.id, key_id=key.id)
             await db.commit()
         await self.gateway.close_for_key(
             key.id,

@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ...api_keys import create_api_key, list_user_api_keys, revoke_api_key
 from ...auth.dependencies import AuthContext, get_current_auth, require_csrf
 from ...database import get_session
+from ...mcp.agents import remove_key_from_agents
 from ...schemas import ApiKeyCreateRequest, ApiKeyCreateResponse, ApiKeyResponse
 
 router = APIRouter(prefix="/api/v1/api-keys", tags=["api-keys"])
@@ -61,6 +62,7 @@ async def delete_key(
     from ...extension_gateway import SessionError
 
     key = await revoke_api_key(db, user=auth.user, key_id=key_id)
+    await remove_key_from_agents(db, user_id=auth.user.id, key_id=key.id)
     await db.commit()
     with contextlib.suppress(Exception):
         await request.app.state.notification_service.create(

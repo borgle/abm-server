@@ -7,6 +7,7 @@ from .routes import (
     creation,
     creation_media,
     extension_ws,
+    mcp_agents,
     notices,
     runtime,
     usage,
@@ -16,6 +17,7 @@ from .routes import (
 api_router = APIRouter()
 api_router.include_router(auth.router)
 api_router.include_router(api_keys.router)
+api_router.include_router(mcp_agents.router)
 api_router.include_router(admin.router)
 api_router.include_router(creation.router)
 api_router.include_router(creation_media.router)
