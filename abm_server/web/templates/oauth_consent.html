@@ -42,47 +42,11 @@
           {% endfor %}
         </ul>
       </div>
-      <div id="connection-section" class="consent-scopes" data-connection-count="{{ connections|length }}">
+      <div class="consent-scopes">
         <span class="consent-label" data-i18n="consent.connectionsLabel">可操作的浏览器</span>
-        {% if connections %}
-          <label class="consent-choice">
-            <input type="radio" name="connectionMode" value="pinned" checked>
-            <span data-i18n="consent.pinOne">固定一个浏览器</span>
-          </label>
-          <select id="pinned-connection" class="consent-select">
-            {% for connection in connections %}
-              <option
-                value="{{ connection.id }}"
-                data-conn-name="{{ connection.name }}"
-                data-conn-prefix="{{ connection.prefix }}"
-                data-conn-online="{{ '1' if connection.online else '0' }}"
-              >
-                {{ connection.name }} · {{ connection.prefix }} · <span data-i18n="{{ 'consent.online' if connection.online else 'consent.offline' }}">{{ "在线" if connection.online else "离线" }}</span>
-              </option>
-            {% endfor %}
-          </select>
-          <label class="consent-choice">
-            <input type="radio" name="connectionMode" value="pool">
-            <span data-i18n="consent.pickMany">指定多个浏览器</span>
-          </label>
-          <div id="pool-connections" class="consent-options" hidden>
-            {% for connection in connections %}
-              <label class="consent-choice">
-                <input type="checkbox" name="connectionId" value="{{ connection.id }}">
-                <span
-                  class="connection-label"
-                  data-conn-name="{{ connection.name }}"
-                  data-conn-prefix="{{ connection.prefix }}"
-                  data-conn-online="{{ '1' if connection.online else '0' }}"
-                >{{ connection.name }} · {{ connection.prefix }} · <span data-i18n="{{ 'consent.online' if connection.online else 'consent.offline' }}">{{ "在线" if connection.online else "离线" }}</span></span>
-              </label>
-            {% endfor %}
-          </div>
-        {% else %}
-          <p class="muted small" data-i18n="consent.noConnections">
-            当前账号还没有 API Key。授权后仍可使用账号工具，但浏览器工具需要先在控制台创建 Key 并连接扩展。
-          </p>
-        {% endif %}
+        <p class="muted small" data-i18n="consent.connectionsHint">
+          默认全部浏览器可用；授权后可在控制台「连接与 Key」中调整该 Agent 的绑定。
+        </p>
       </div>
       <form id="consent-form" class="stack" data-request-id="{{ request_id }}">
         <div class="landing-actions">

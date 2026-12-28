@@ -7,7 +7,6 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from ..api_keys import list_user_api_keys
 from ..auth.dependencies import SESSION_COOKIE, AuthContext, get_current_auth, require_csrf
 from ..database import get_session
 from ..errors import ApiError
@@ -346,20 +345,6 @@ async def oauth_authorize_page(
         }
         for scope in pending.scopes
     ]
-    gateway = request.app.state.extension_gateway
-    connections = []
-    for key in await list_user_api_keys(db, auth.user.id):
-        if key.revoked_at is not None:
-            continue
-        info = gateway.connection_info(key.id)
-        connections.append(
-            {
-                "id": key.id,
-                "name": key.name,
-                "prefix": key.public_prefix,
-                "online": info is not None,
-            }
-        )
     return templates.TemplateResponse(
         request,
         "oauth_consent.html",
@@ -370,7 +355,6 @@ async def oauth_authorize_page(
             "scopes": scopes,
             "account_email": auth.user.email,
             "account_name": auth.user.display_name,
-            "connections": connections,
             "error": None,
         },
     )

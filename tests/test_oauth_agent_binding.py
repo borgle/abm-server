@@ -516,3 +516,24 @@ def test_mcp_change_password_keeps_caller_agent_when_revoking_others(
         admin_client,
         headers={"Authorization": f"Bearer {caller['tokens']['access_token']}"},
     )
+
+
+def test_consent_page_has_no_browser_selection_and_ignores_legacy_fields(
+    admin_client: TestClient,
+) -> None:
+    headers = login_headers(admin_client)
+    client_id = register_client(admin_client, name="Consent Client")
+    verifier, challenge = pkce_pair()
+    request_id = start_authorization(admin_client, client_id=client_id, challenge=challenge)
+    page = admin_client.get(f"/oauth/authorize?request_id={request_id}")
+    assert page.status_code == 200
+    assert "connectionMode" not in page.text
+    assert "pinned-connection" not in page.text
+    assert 'data-i18n="consent.connectionsHint"' in page.text
+    code = approve(
+        admin_client,
+        request_id=request_id,
+        headers=headers,
+        extra={"connectionMode": "pinned", "connectionIds": ["missing-key"]},
+    )
+    assert code

@@ -311,13 +311,9 @@ const translations = {
       "This client is requesting access to your ABM account. Confirm this is a connection you started.",
     "consent.accountLabel": "Signed in as",
     "consent.scopesLabel": "Requested permissions",
-    "consent.connectionsLabel": "Browser connections",
-    "consent.pinOne": "Pin one browser",
-    "consent.pickMany": "Choose multiple browsers",
-    "consent.online": "Online",
-    "consent.offline": "Offline",
-    "consent.noConnections":
-      "This account has no API Keys yet. Account tools will still work after authorization, but browser tools need a Key created in the console and a connected extension.",
+    "consent.connectionsLabel": "Browser access",
+    "consent.connectionsHint":
+      "All browsers are available by default. Adjust this agent's binding in Console → Connections & Keys after authorization.",
     "consent.allow": "Allow",
     "consent.deny": "Deny",
     "consent.note":
@@ -325,7 +321,6 @@ const translations = {
     "consent.scope.browser": "Run browser tools through the extension",
     "consent.scope.accountRead": "Read account, plan, and API Key metadata",
     "consent.scope.accountWrite": "Create and revoke API Keys, change account settings",
-    "consent.selectConnection": "Select at least one browser connection.",
 
     "bridge.pageTitle": "Video bridge · ABM",
     "bridge.eyebrow": "VIDEO BRIDGE",
@@ -692,12 +687,8 @@ const translations = {
     "consent.accountLabel": "当前账号",
     "consent.scopesLabel": "请求权限",
     "consent.connectionsLabel": "可操作的浏览器",
-    "consent.pinOne": "固定一个浏览器",
-    "consent.pickMany": "指定多个浏览器",
-    "consent.online": "在线",
-    "consent.offline": "离线",
-    "consent.noConnections":
-      "当前账号还没有 API Key。授权后仍可使用账号工具，但浏览器工具需要先在控制台创建 Key 并连接扩展。",
+    "consent.connectionsHint":
+      "默认全部浏览器可用；授权后可在控制台「连接与 Key」中调整该 Agent 的绑定。",
     "consent.allow": "允许授权",
     "consent.deny": "拒绝",
     "consent.note":
@@ -705,7 +696,6 @@ const translations = {
     "consent.scope.browser": "通过浏览器扩展执行浏览器工具",
     "consent.scope.accountRead": "读取账号、套餐和 API Key 元数据",
     "consent.scope.accountWrite": "创建和吊销 API Key、修改账号设置",
-    "consent.selectConnection": "请至少选择一个浏览器连接。",
 
     "bridge.pageTitle": "视频桥 · ABM",
     "bridge.eyebrow": "VIDEO BRIDGE",
