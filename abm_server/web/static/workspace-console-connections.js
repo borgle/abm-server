@@ -3,7 +3,7 @@ import { confirmAction, escapeHtml, openModal, closeModal, toast } from "./ui.js
 import { t } from "./workspace-i18n.js";
 
 const $ = (id) => document.getElementById(id);
-const state = { keys: [], connections: [], agent: "claude" };
+const state = { keys: [], connections: [], agents: [], agent: "claude" };
 
 function keyRow(key) {
   const online = state.connections.find((item) => item.id === key.id)?.online;
@@ -87,17 +87,182 @@ function renderAgent() {
 
 async function load() {
   try {
-    const [keys, extension] = await Promise.all([
+    const [keys, extension, agents] = await Promise.all([
       request("/api/v1/api-keys"),
       request("/api/v1/extension/status"),
+      request("/api/v1/mcp-agents"),
     ]);
     state.keys = keys || [];
     state.connections = extension.connections || [];
+    state.agents = agents || [];
     renderKeys();
     renderExtension();
+    renderAgents();
   } catch {
     toast(t("workspace.loadFailed"), true);
   }
+}
+
+function agentStatusLabel(status) {
+  if (status === "revoked") return t("workspace.agentStatusRevoked");
+  if (status === "expired") return t("workspace.agentStatusExpired");
+  return t("workspace.agentStatusActive");
+}
+
+function agentBindingHtml(agent) {
+  if (agent.connectionMode === "all") {
+    return `<span class="ws-pill">${escapeHtml(t("workspace.agentAllKeys"))}</span>`;
+  }
+  const keys = agent.connectionKeys || [];
+  if (!keys.length) return escapeHtml(t("workspace.agentNoKeys"));
+  return keys
+    .map((key) => {
+      const suffix = key.status === "revoked" ? ` (${escapeHtml(t("workspace.revoked"))})` : "";
+      return `${escapeHtml(key.name)} · ${escapeHtml(key.prefix)}${suffix}`;
+    })
+    .join("<br>");
+}
+
+function renderAgents() {
+  const body = $("wsAgentsBody");
+  if (!state.agents.length) {
+    body.innerHTML = `<tr><td colspan="6"><div class="ws-empty">${escapeHtml(t("workspace.agentEmpty"))}</div></td></tr>`;
+    return;
+  }
+  body.innerHTML = state.agents
+    .map((agent) => {
+      const active = agent.status === "active";
+      const statusClass = active
+        ? "ws-status-ok"
+        : agent.status === "revoked"
+          ? "ws-status-bad"
+          : "ws-status-warn";
+      const actions = active
+        ? `<button class="ws-btn ws-btn-small" type="button" data-edit-agent="${escapeHtml(agent.id)}">${escapeHtml(t("workspace.agentEdit"))}</button>
+           <button class="ws-btn ws-btn-small ws-btn-danger" type="button" data-revoke-agent="${escapeHtml(agent.id)}">${escapeHtml(t("workspace.revoke"))}</button>`
+        : `<button class="ws-btn ws-btn-small ws-btn-danger" type="button" data-delete-agent="${escapeHtml(agent.id)}">${escapeHtml(t("workspace.delete"))}</button>`;
+      return `<tr>
+        <td><b>${escapeHtml(agent.name)}</b></td>
+        <td>${escapeHtml(agent.clientName || "—")}</td>
+        <td>${agentBindingHtml(agent)}</td>
+        <td>${agent.lastUsedAt ? escapeHtml(formatTime(agent.lastUsedAt)) : escapeHtml(t("workspace.never"))}</td>
+        <td><span class="ws-status ${statusClass}">${escapeHtml(agentStatusLabel(agent.status))}</span></td>
+        <td class="ws-actions-cell">${actions}</td>
+      </tr>`;
+    })
+    .join("");
+  body.querySelectorAll("[data-edit-agent]").forEach((button) => {
+    button.addEventListener("click", () => openAgentEditor(button.dataset.editAgent));
+  });
+  body.querySelectorAll("[data-revoke-agent]").forEach((button) => {
+    button.addEventListener("click", () => revokeAgent(button.dataset.revokeAgent));
+  });
+  body.querySelectorAll("[data-delete-agent]").forEach((button) => {
+    button.addEventListener("click", () => deleteAgent(button.dataset.deleteAgent));
+  });
+}
+
+function openAgentEditor(agentId) {
+  const agent = state.agents.find((item) => item.id === agentId);
+  if (!agent) return;
+  const keys = state.keys.filter((key) => key.status === "active");
+  const selected = new Set(agent.connectionIds || []);
+  const onlineIds = new Set(
+    state.connections.filter((item) => item.online).map((item) => item.id),
+  );
+  const options =
+    keys
+      .map(
+        (key) => `<label class="consent-choice">
+          <input type="checkbox" name="wsAgentKey" value="${escapeHtml(key.id)}" ${selected.has(key.id) ? "checked" : ""}>
+          <span>${escapeHtml(key.name)} · ${escapeHtml(key.prefix)} · ${escapeHtml(onlineIds.has(key.id) ? t("workspace.connected") : t("workspace.offline"))}</span>
+        </label>`,
+      )
+      .join("") || `<p class="muted small">${escapeHtml(t("workspace.noKeys"))}</p>`;
+  const modal = openModal(
+    `<div class="ws-modal-content">
+      <h2>${escapeHtml(t("workspace.agentEditTitle"))}</h2>
+      <label class="ws-field">${escapeHtml(t("workspace.agentNameLabel"))}<input class="ws-input" id="wsAgentName" value="${escapeHtml(agent.name)}" maxlength="120"></label>
+      <div class="ws-field"><span>${escapeHtml(t("workspace.agentBindingLabel"))}</span>
+        <label class="consent-choice"><input type="radio" name="wsAgentMode" value="all" ${agent.connectionMode === "all" ? "checked" : ""}><span>${escapeHtml(t("workspace.agentBindingAll"))}</span></label>
+        <label class="consent-choice"><input type="radio" name="wsAgentMode" value="selected" ${agent.connectionMode === "selected" ? "checked" : ""}><span>${escapeHtml(t("workspace.agentBindingSelected"))}</span></label>
+        <div id="wsAgentKeys" class="consent-options" ${agent.connectionMode === "selected" ? "" : "hidden"}>${options}</div>
+        <p class="ws-hint">${escapeHtml(t("workspace.agentImmediateHint"))}</p>
+      </div>
+      <div class="ws-actions" style="justify-content:flex-end;margin-top:14px">
+        <button class="ws-btn" type="button" data-modal-action="cancel">${escapeHtml(t("workspace.cancel"))}</button>
+        <button class="ws-btn ws-btn-primary" type="button" id="wsAgentSave">${escapeHtml(t("workspace.agentSave"))}</button>
+      </div>
+    </div>`,
+    t("workspace.agentEditTitle"),
+  );
+  const syncMode = () => {
+    const mode = modal.querySelector('input[name="wsAgentMode"]:checked')?.value || "all";
+    $("wsAgentKeys").hidden = mode !== "selected";
+  };
+  modal.querySelectorAll('input[name="wsAgentMode"]').forEach((input) => {
+    input.addEventListener("change", syncMode);
+  });
+  modal.onclick = (event) => {
+    if (event.target.closest('[data-modal-action="cancel"]')) closeModal();
+  };
+  $("wsAgentSave").addEventListener("click", async () => {
+    const name = $("wsAgentName").value.trim();
+    if (!name) return toast(t("workspace.agentNameRequired"), true);
+    const mode = modal.querySelector('input[name="wsAgentMode"]:checked')?.value || "all";
+    const connectionIds =
+      mode === "selected"
+        ? Array.from(
+            modal.querySelectorAll('input[name="wsAgentKey"]:checked'),
+            (input) => input.value,
+          )
+        : [];
+    try {
+      await request(`/api/v1/mcp-agents/${encodeURIComponent(agent.id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ name, connectionMode: mode, connectionIds }),
+      });
+      closeModal();
+      toast(t("workspace.agentSaved"));
+      await load();
+    } catch (error) {
+      toast(error?.message || t("workspace.agentEditFailed"), true);
+    }
+  });
+}
+
+function revokeAgent(agentId) {
+  const agent = state.agents.find((item) => item.id === agentId);
+  confirmAction(
+    t("workspace.agentRevokeTitle"),
+    t("workspace.agentRevokeBody", { name: agent?.name || "" }),
+    async () => {
+      try {
+        await request(`/api/v1/mcp-agents/${agentId}/revoke`, { method: "POST" });
+        toast(t("workspace.agentRevoked"));
+        await load();
+      } catch (error) {
+        toast(error?.message || t("workspace.agentRevokeFailed"), true);
+      }
+    },
+  );
+}
+
+function deleteAgent(agentId) {
+  const agent = state.agents.find((item) => item.id === agentId);
+  confirmAction(
+    t("workspace.agentDeleteTitle"),
+    t("workspace.agentDeleteBody", { name: agent?.name || "" }),
+    async () => {
+      try {
+        await request(`/api/v1/mcp-agents/${agentId}`, { method: "DELETE" });
+        toast(t("workspace.agentDeleted"));
+        await load();
+      } catch (error) {
+        toast(error?.message || t("workspace.agentDeleteFailed"), true);
+      }
+    },
+  );
 }
 
 function openCreateKey() {

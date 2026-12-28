@@ -527,3 +527,23 @@ def _login_headers_after_password(client: TestClient) -> dict[str, str]:
         "X-CSRF-Token": response.json()["csrfToken"],
         "Origin": "http://testserver",
     }
+
+
+def test_console_templates_include_agents_and_password_option() -> None:
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parents[1]
+    template = (root / "abm_server/web/templates/console_workspace.html").read_text(
+        encoding="utf-8"
+    )
+    assert 'id="wsAgentsBody"' in template
+    assert 'name="revoke_agents"' in template
+    i18n = (root / "abm_server/web/static/workspace-i18n.js").read_text(encoding="utf-8")
+    for key in (
+        "workspace.agentsTitle",
+        "workspace.agentEditTitle",
+        "workspace.agentEmpty",
+        "workspace.passwordRevokeAgents",
+        "workspace.passwordRevokeAgentsHint",
+    ):
+        assert i18n.count(f'"{key}"') == 2, key

@@ -117,12 +117,14 @@ async function unlinkIdentity(id) {
 $("wsPasswordForm").addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = new FormData(event.target);
+  const revokeAgents = Boolean(event.target.elements.revoke_agents?.checked);
   try {
     await request("/api/v1/auth/password", {
       method: "PATCH",
       body: JSON.stringify({
         current_password: form.get("current_password"),
         new_password: form.get("new_password"),
+        revoke_agents: revokeAgents,
       }),
     });
     event.target.reset();

@@ -103,6 +103,13 @@
             <tbody id="wsKeysBody"><tr><td colspan="5"><div class="ws-empty" data-i18n="workspace.loading">读取中…</div></td></tr></tbody>
           </table>
         </article>
+        <article class="ws-card ws-table-card">
+          <div class="ws-card-head" style="padding: 15px 15px 0"><div><h2 data-i18n="workspace.agentsTitle">MCP Agents</h2><p data-i18n="workspace.agentsLead">OAuth 授权创建的 Agent；可改绑可操作的浏览器，修改立即生效。</p></div></div>
+          <table class="ws-table">
+            <thead><tr><th data-i18n="workspace.agentName">名称</th><th data-i18n="workspace.agentClient">客户端</th><th data-i18n="workspace.agentBrowsers">可操作的浏览器</th><th data-i18n="workspace.lastUsed">最近使用</th><th data-i18n="workspace.keyStatus">状态</th><th><span class="sr-only" data-i18n="workspace.actionsColumn">操作</span></th></tr></thead>
+            <tbody id="wsAgentsBody"><tr><td colspan="6"><div class="ws-empty" data-i18n="workspace.loading">读取中…</div></td></tr></tbody>
+          </table>
+        </article>
         <article class="ws-card ws-card-pad">
           <div class="ws-card-head"><div><h2 data-i18n="workspace.agentTitle">连接 Agent</h2><p data-i18n="workspace.agentLead">首次连接会打开 OAuth 授权页，不需要把 Key 填进客户端。</p></div><span class="ws-pill">OAuth 2.1</span></div>
           <div class="ws-tabs" id="wsAgentTabs" aria-label="Agent client">
@@ -202,10 +209,12 @@
           </div>
         </article>
         <article class="ws-card ws-card-pad">
-          <div class="ws-card-head"><div><h2 data-i18n="workspace.passwordTitle">修改密码</h2><p data-i18n="workspace.passwordLead">修改后会退出其他浏览器会话。</p></div></div>
+          <div class="ws-card-head"><div><h2 data-i18n="workspace.passwordTitle">修改密码</h2><p data-i18n="workspace.passwordLead">修改后会退出其他浏览器会话；可选择同时吊销 MCP Agent。</p></div></div>
           <form id="wsPasswordForm" class="ws-form-grid" style="grid-template-columns: 1fr">
             <label class="ws-field"><span data-i18n="workspace.currentPassword">当前密码</span><input class="ws-input" name="current_password" type="password" autocomplete="current-password" required /></label>
             <label class="ws-field"><span data-i18n="workspace.newPassword">新密码</span><input class="ws-input" name="new_password" type="password" minlength="10" autocomplete="new-password" required /></label>
+            <label class="consent-choice"><input type="checkbox" name="revoke_agents" checked><span data-i18n="workspace.passwordRevokeAgents">同时吊销所有 MCP Agent（需要重新授权）</span></label>
+            <p class="ws-hint" data-i18n="workspace.passwordRevokeAgentsHint">取消勾选则现有 Agent 与令牌继续有效。</p>
             <button class="ws-btn ws-btn-small" type="submit" style="justify-self: start" data-i18n="workspace.updatePassword">更新密码</button>
           </form>
         </article>
