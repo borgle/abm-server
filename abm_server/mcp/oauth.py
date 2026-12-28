@@ -32,7 +32,8 @@ from mcp.shared.auth import (
     ProtectedResourceMetadata,
 )
 from pydantic import AnyHttpUrl, AnyUrl
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.requests import Request
 from starlette.responses import JSONResponse, Response
@@ -42,12 +43,12 @@ from ..accounts import as_utc
 from ..audit import record_audit
 from ..auth.scopes import ALL_SCOPES, DEFAULT_SCOPES
 from ..auth.security import digest_token
-from ..concurrency import SlidingWindowLimiter
+from ..concurrency import KeyedLockPool, SlidingWindowLimiter
 from ..config import Settings
 from ..database import Database
 from ..errors import ApiError
 from ..models import (
-    ApiKey,
+    McpAgent,
     OAuthAccessToken,
     OAuthAuthorizationCode,
     OAuthClient,
@@ -57,6 +58,7 @@ from ..models import (
     UserStatus,
     utcnow,
 )
+from .agents import revoke_other_agents_for_client, revoke_user_agents
 
 OAUTH_SCOPE_DESCRIPTIONS = {
     "browser": "通过浏览器扩展执行浏览器工具",
@@ -177,15 +179,22 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
             if (as_utc(row.expires_at) or utcnow()) < utcnow():
                 raise TokenError("invalid_grant", "authorization code has expired")
             row.used_at = utcnow()
-            tokens = await self.service.issue_tokens(
-                session,
-                client_id=row.client_id,
-                user_id=row.user_id,
-                scopes=list(row.scopes),
-                resource=row.resource,
-                connection_mode=row.connection_mode,
-                connection_ids=list(row.connection_ids),
-            )
+            async with self.service.agent_locks.hold(row.user_id):
+                await revoke_other_agents_for_client(
+                    session,
+                    user_id=row.user_id,
+                    client_id=row.client_id,
+                    keep_agent_id=row.agent_id,
+                    reason="reauthorized",
+                )
+                tokens = await self.service.issue_tokens(
+                    session,
+                    client_id=row.client_id,
+                    user_id=row.user_id,
+                    scopes=list(row.scopes),
+                    resource=row.resource,
+                    agent_id=row.agent_id,
+                )
             await session.commit()
             return tokens
 
@@ -201,6 +210,9 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
                 )
             )
             if row is None or row.client_id != client.client_id or row.revoked_at is not None:
+                return None
+            agent = await session.get(McpAgent, row.agent_id)
+            if agent is None or agent.revoked_at is not None:
                 return None
             return RefreshToken(
                 token=refresh_token,
@@ -233,8 +245,7 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
                 user_id=row.user_id,
                 scopes=scopes or list(row.scopes),
                 resource=None,
-                connection_mode=row.connection_mode,
-                connection_ids=list(row.connection_ids),
+                agent_id=row.agent_id,
             )
             await session.commit()
             return tokens
@@ -251,6 +262,17 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
             user = await session.get(User, row.user_id)
             if user is None or user.status != UserStatus.ACTIVE:
                 return None
+            agent = await session.get(McpAgent, row.agent_id)
+            if agent is None or agent.revoked_at is not None:
+                return None
+            now = utcnow()
+            last_used = as_utc(agent.last_used_at)
+            if last_used is None or (now - last_used) >= timedelta(seconds=60):
+                agent.last_used_at = now
+                try:
+                    await session.commit()
+                except SQLAlchemyError:
+                    await session.rollback()
             return AccessToken(
                 token=token,
                 client_id=row.client_id,
@@ -261,8 +283,9 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
                 claims={
                     "user_id": row.user_id,
                     "token_id": row.id,
-                    "connection_mode": row.connection_mode,
-                    "connection_ids": list(row.connection_ids),
+                    "agent_id": agent.id,
+                    "connection_mode": agent.connection_mode,
+                    "connection_ids": list(agent.connection_ids or []),
                 },
             )
 
@@ -300,6 +323,7 @@ class OAuthService:
                 "Use the origin from ABM_PUBLIC_BASE_URL."
             )
         self.provider = OAuthProvider(self)
+        self.agent_locks = KeyedLockPool()
         self.registration_limiter = SlidingWindowLimiter()
         self.routes = self._build_routes()
 
@@ -343,13 +367,14 @@ class OAuthService:
         user_id: str,
         scopes: list[str],
         resource: str | None,
-        connection_mode: str = "auto",
-        connection_ids: list[str] | None = None,
+        agent_id: str,
     ) -> OAuthToken:
         user = await session.get(User, user_id)
         if user is None or user.status != UserStatus.ACTIVE:
             raise TokenError("invalid_grant", "Account does not exist or is not active.")
-        connection_ids = list(connection_ids or [])
+        agent = await session.get(McpAgent, agent_id)
+        if agent is None or agent.revoked_at is not None or agent.user_id != user_id:
+            raise TokenError("invalid_grant", "The authorization is no longer active.")
         now = utcnow()
         access_token = secrets.token_urlsafe(32)
         refresh_token = secrets.token_urlsafe(32)
@@ -360,9 +385,8 @@ class OAuthService:
                 token_hash=digest_token(access_token),
                 client_id=client_id,
                 user_id=user_id,
+                agent_id=agent_id,
                 scopes=scopes,
-                connection_mode=connection_mode,
-                connection_ids=connection_ids,
                 resource=resource,
                 expires_at=access_expires,
             )
@@ -372,9 +396,8 @@ class OAuthService:
                 token_hash=digest_token(refresh_token),
                 client_id=client_id,
                 user_id=user_id,
+                agent_id=agent_id,
                 scopes=scopes,
-                connection_mode=connection_mode,
-                connection_ids=connection_ids,
                 expires_at=refresh_expires,
             )
         )
@@ -411,13 +434,8 @@ class OAuthService:
         request_id: str,
         *,
         user: User,
-        connection_mode: str = "auto",
-        connection_ids: list[str] | None = None,
         session: AsyncSession | None = None,
     ) -> str:
-        if connection_mode not in {"auto", "pinned", "pool"}:
-            raise ApiError(400, "ABM_VALIDATION_ERROR", "connectionMode is invalid.")
-        connection_ids = list(dict.fromkeys(connection_ids or []))
         async with self._session_scope(session) as db:
             row = await db.get(OAuthPendingAuthorization, request_id)
             if row is None or (as_utc(row.expires_at) or utcnow()) < utcnow():
@@ -426,35 +444,28 @@ class OAuthService:
                     "ABM_OAUTH_REQUEST_INVALID",
                     "Authorization request does not exist or has expired.",
                 )
-            if connection_mode in {"pinned", "pool"}:
-                if connection_mode == "pinned" and len(connection_ids) != 1:
-                    raise ApiError(
-                        400, "ABM_VALIDATION_ERROR", "Pinned mode requires exactly one connection."
-                    )
-                allowed = set(
-                    await db.scalars(
-                        select(ApiKey.id).where(
-                            ApiKey.user_id == user.id,
-                            ApiKey.revoked_at.is_(None),
-                            ApiKey.id.in_(connection_ids),
-                        )
-                    )
-                )
-                if len(allowed) != len(connection_ids):
-                    raise ApiError(
-                        400,
-                        "ABM_VALIDATION_ERROR",
-                        "A selected connection does not exist or is revoked.",
-                    )
+            client = await db.get(OAuthClient, row.client_id)
+            default_name = (
+                (client.client_name if client and client.client_name else "") or "MCP Agent"
+            )
+            default_name = default_name.strip()[:120] or "MCP Agent"
+            agent = McpAgent(
+                user_id=user.id,
+                client_id=row.client_id,
+                name=default_name,
+                connection_mode="all",
+                connection_ids=[],
+            )
+            db.add(agent)
+            await db.flush()
             code = secrets.token_urlsafe(32)
             db.add(
                 OAuthAuthorizationCode(
                     code_hash=digest_token(code),
                     client_id=row.client_id,
                     user_id=user.id,
+                    agent_id=agent.id,
                     scopes=list(row.scopes),
-                    connection_mode=connection_mode,
-                    connection_ids=connection_ids,
                     code_challenge=row.code_challenge,
                     redirect_uri=row.redirect_uri,
                     redirect_uri_provided_explicitly=row.redirect_uri_provided_explicitly,
@@ -471,9 +482,8 @@ class OAuthService:
                 subject_user_id=user.id,
                 metadata={
                     "clientId": row.client_id,
+                    "agentId": agent.id,
                     "scopes": list(row.scopes),
-                    "connectionMode": connection_mode,
-                    "connectionIds": connection_ids,
                 },
             )
             await db.commit()
@@ -508,22 +518,24 @@ class OAuthService:
         session: AsyncSession,
         *,
         user_id: str,
-        except_token_id: str | None = None,
+        except_agent_id: str | None = None,
+        reason: str = "account",
     ) -> None:
-        revoked_at = utcnow()
+        now = utcnow()
+        await revoke_user_agents(
+            session,
+            user_id=user_id,
+            except_agent_id=except_agent_id,
+            reason=reason,
+        )
         for model in (OAuthAccessToken, OAuthRefreshToken):
-            rows = (
-                await session.scalars(
-                    select(model).where(
-                        model.user_id == user_id,
-                        model.revoked_at.is_(None),
-                    )
-                )
-            ).all()
-            for row in rows:
-                if except_token_id is not None and row.id == except_token_id:
-                    continue
-                row.revoked_at = revoked_at
+            statement = update(model).where(
+                model.user_id == user_id,
+                model.revoked_at.is_(None),
+            )
+            if except_agent_id is not None:
+                statement = statement.where(model.agent_id != except_agent_id)
+            await session.execute(statement.values(revoked_at=now))
 
     def _build_routes(self) -> list[Route]:
         metadata = self._metadata()

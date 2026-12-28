@@ -416,37 +416,11 @@ async def oauth_authorize_decision(
                 }
             },
         )
-    connection_mode = body.get("connectionMode") or "auto"
-    connection_ids = body.get("connectionIds") or []
-    if not isinstance(connection_mode, str):
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": {
-                    "code": "ABM_VALIDATION_ERROR",
-                    "message": "connectionMode must be a string.",
-                }
-            },
-        )
-    if not isinstance(connection_ids, list) or not all(
-        isinstance(item, str) for item in connection_ids
-    ):
-        return JSONResponse(
-            status_code=400,
-            content={
-                "error": {
-                    "code": "ABM_VALIDATION_ERROR",
-                    "message": "connectionIds must be an array of strings.",
-                }
-            },
-        )
     oauth = request.app.state.oauth_service
     if decision == "approve":
         redirect = await oauth.approve_authorization(
             request_id,
             user=auth.user,
-            connection_mode=connection_mode,
-            connection_ids=connection_ids,
             session=db,
         )
     else:
