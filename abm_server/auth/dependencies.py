@@ -109,10 +109,14 @@ async def get_current_auth(
         # whole request, so other writers (research runner, publishing, session
         # bookkeeping) fail with "database is locked" after the busy timeout.
         # Losing this touch is harmless, so a failed commit must not fail auth.
+        # Rollback expires loaded state; reload the two objects auth returns so
+        # the caller does not hit MissingGreenlet on expired attributes.
         try:
             await db.commit()
         except SQLAlchemyError:
             await db.rollback()
+            await db.refresh(user)
+            await db.refresh(account_session)
     return AuthContext(user=user, account_session=account_session)
 
 

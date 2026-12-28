@@ -168,7 +168,11 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
         client: OAuthClientInformationFull,
         authorization_code: AuthorizationCode,
     ) -> OAuthToken:
-        async with self.service.database.sessions() as session:
+        lock_key = f"oauth-exchange:{authorization_code.client_id}"
+        async with (
+            self.service.agent_locks.hold(lock_key),
+            self.service.database.sessions() as session,
+        ):
             row = await session.scalar(
                 select(OAuthAuthorizationCode).where(
                     OAuthAuthorizationCode.code_hash == digest_token(authorization_code.code)
@@ -179,22 +183,21 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
             if (as_utc(row.expires_at) or utcnow()) < utcnow():
                 raise TokenError("invalid_grant", "authorization code has expired")
             row.used_at = utcnow()
-            async with self.service.agent_locks.hold(row.user_id):
-                await revoke_other_agents_for_client(
-                    session,
-                    user_id=row.user_id,
-                    client_id=row.client_id,
-                    keep_agent_id=row.agent_id,
-                    reason="reauthorized",
-                )
-                tokens = await self.service.issue_tokens(
-                    session,
-                    client_id=row.client_id,
-                    user_id=row.user_id,
-                    scopes=list(row.scopes),
-                    resource=row.resource,
-                    agent_id=row.agent_id,
-                )
+            await revoke_other_agents_for_client(
+                session,
+                user_id=row.user_id,
+                client_id=row.client_id,
+                keep_agent_id=row.agent_id,
+                reason="reauthorized",
+            )
+            tokens = await self.service.issue_tokens(
+                session,
+                client_id=row.client_id,
+                user_id=row.user_id,
+                scopes=list(row.scopes),
+                resource=row.resource,
+                agent_id=row.agent_id,
+            )
             await session.commit()
             return tokens
 
@@ -265,15 +268,7 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
             agent = await session.get(McpAgent, row.agent_id)
             if agent is None or agent.revoked_at is not None:
                 return None
-            now = utcnow()
-            last_used = as_utc(agent.last_used_at)
-            if last_used is None or (now - last_used) >= timedelta(seconds=60):
-                agent.last_used_at = now
-                try:
-                    await session.commit()
-                except SQLAlchemyError:
-                    await session.rollback()
-            return AccessToken(
+            access = AccessToken(
                 token=token,
                 client_id=row.client_id,
                 scopes=list(row.scopes),
@@ -288,6 +283,15 @@ class OAuthProvider(OAuthAuthorizationServerProvider[Any, Any, Any]):
                     "connection_ids": list(agent.connection_ids or []),
                 },
             )
+            now = utcnow()
+            last_used = as_utc(agent.last_used_at)
+            if last_used is None or (now - last_used) >= timedelta(seconds=60):
+                agent.last_used_at = now
+                try:
+                    await session.commit()
+                except SQLAlchemyError:
+                    await session.rollback()
+            return access
 
     async def revoke_token(self, token: AccessToken | RefreshToken) -> None:
         async with self.service.database.sessions() as session:

@@ -4,12 +4,17 @@ import asyncio
 import base64
 import hashlib
 import secrets
+import time
 from datetime import UTC, datetime
 from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi.testclient import TestClient
+from mcp.server.auth.provider import AuthorizationCode
+from pydantic import AnyUrl
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.websockets import WebSocketState
 
 from abm_server.extension_gateway import GatewayPeer
@@ -535,3 +540,57 @@ def test_consent_page_has_no_browser_selection_and_ignores_legacy_fields(
         extra={"connectionMode": "pinned", "connectionIds": ["missing-key"]},
     )
     assert code
+
+
+def test_concurrent_authorization_code_exchange_is_single_use(
+    admin_client: TestClient,
+) -> None:
+    headers = login_headers(admin_client)
+    verifier, challenge = pkce_pair()
+    client_id = register_client(admin_client, name="Race Client")
+    request_id = start_authorization(admin_client, client_id=client_id, challenge=challenge)
+    code = approve(admin_client, request_id=request_id, headers=headers)
+    service = admin_client.app.state.oauth_service
+
+    async def race() -> list[object]:
+        client_info = await service.provider.get_client(client_id)
+        assert client_info is not None
+        auth_code = AuthorizationCode(
+            code=code,
+            scopes=SCOPES.split(),
+            expires_at=time.time() + 300,
+            client_id=client_id,
+            code_challenge=challenge,
+            redirect_uri=AnyUrl("http://127.0.0.1:9999/callback"),
+            redirect_uri_provided_explicitly=True,
+            subject=None,
+        )
+        return list(
+            await asyncio.gather(
+                service.provider.exchange_authorization_code(client_info, auth_code),
+                service.provider.exchange_authorization_code(client_info, auth_code),
+                return_exceptions=True,
+            )
+        )
+
+    results = asyncio.run(race())
+    successes = [item for item in results if not isinstance(item, Exception)]
+    assert len(successes) == 1, results
+
+
+def test_load_access_token_survives_last_used_commit_failure(
+    admin_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = login_headers(admin_client)
+    created = authorize_agent(admin_client, headers, client_name="Last Used")
+    provider = admin_client.app.state.oauth_service.provider
+
+    async def failing_commit(_self) -> None:
+        raise SQLAlchemyError("database is locked")
+
+    monkeypatch.setattr(AsyncSession, "commit", failing_commit)
+    access = asyncio.run(provider.load_access_token(created["tokens"]["access_token"]))
+    assert access is not None
+    assert access.claims["agent_id"]
+    assert access.claims["connection_mode"] == "all"

@@ -77,3 +77,36 @@ def test_local_model_config_roundtrip(client: TestClient) -> None:
     )
     assert updated.status_code == 200
     assert updated.json()["local"]["model"] == "local-chat"
+
+
+def test_session_touch_commit_failure_does_not_break_auth(
+    client: TestClient,
+    database,
+    monkeypatch,
+) -> None:
+    import asyncio
+    from datetime import timedelta
+
+    from sqlalchemy import update
+    from sqlalchemy.exc import SQLAlchemyError
+    from sqlalchemy.ext.asyncio import AsyncSession
+
+    from abm_server.models import AccountSession, utcnow
+
+    _login(client)
+
+    async def age_sessions() -> None:
+        async with database.sessions() as session:
+            await session.execute(
+                update(AccountSession).values(last_seen_at=utcnow() - timedelta(minutes=10))
+            )
+            await session.commit()
+
+    asyncio.run(age_sessions())
+
+    async def failing_commit(_self) -> None:
+        raise SQLAlchemyError("database is locked")
+
+    monkeypatch.setattr(AsyncSession, "commit", failing_commit)
+    response = client.get("/api/v1/auth/me")
+    assert response.status_code == 200, response.text
