@@ -560,12 +560,18 @@ async def change_password(
         user_id=auth.user.id,
         except_session_id=auth.account_session.id,
     )
+    if payload.revoke_agents:
+        await request.app.state.oauth_service.revoke_user_tokens(
+            db,
+            user_id=auth.user.id,
+            reason="password",
+        )
     record_audit(
         db,
         event_type="ABM_PASSWORD_CHANGED",
         actor_user_id=auth.user.id,
         subject_user_id=auth.user.id,
-        metadata={},
+        metadata={"revokeAgents": payload.revoke_agents},
     )
     await db.commit()
     return Response(status_code=204)

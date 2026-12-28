@@ -57,6 +57,7 @@ class LocaleUpdateRequest(BaseModel):
 class PasswordChangeRequest(BaseModel):
     current_password: str = Field(min_length=1, max_length=256)
     new_password: str = Field(min_length=10, max_length=256)
+    revoke_agents: bool = True
 
 
 class AccountDeleteRequest(BaseModel):

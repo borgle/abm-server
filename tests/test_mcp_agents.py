@@ -445,3 +445,85 @@ def test_revoking_api_key_unlinks_agents(
             return agent.connection_mode, list(agent.connection_ids)
 
     assert asyncio.run(binding()) == ("selected", [])
+
+
+def test_self_password_change_revoke_agents_option(
+    admin_client: TestClient,
+    admin_database: Database,
+) -> None:
+    headers = _login_headers(admin_client)
+    user_id = asyncio.run(_admin_id(admin_database))
+    first_id = asyncio.run(
+        _seed_api_agent(admin_database, user_id=user_id, client_id="pwd-a", name="Pwd A")
+    )
+
+    keep = admin_client.patch(
+        "/api/v1/auth/password",
+        json={
+            "current_password": ADMIN_PASSWORD,
+            "new_password": "new-admin-password-456",
+            "revoke_agents": False,
+        },
+        headers=headers,
+    )
+    assert keep.status_code == 204, keep.text
+
+    async def status(agent_id: str) -> str | None:
+        async with admin_database.sessions() as session:
+            agent = await session.get(McpAgent, agent_id)
+            assert agent is not None
+            return agent.revoked_reason
+
+    assert asyncio.run(status(first_id)) is None
+
+    headers = _login_headers_after_password(admin_client)
+    second_id = asyncio.run(
+        _seed_api_agent(admin_database, user_id=user_id, client_id="pwd-b", name="Pwd B")
+    )
+    revoke = admin_client.patch(
+        "/api/v1/auth/password",
+        json={
+            "current_password": "new-admin-password-456",
+            "new_password": "new-admin-password-789",
+            "revoke_agents": True,
+        },
+        headers=headers,
+    )
+    assert revoke.status_code == 204, revoke.text
+    assert asyncio.run(status(first_id)) == "password"
+    assert asyncio.run(status(second_id)) == "password"
+
+    async def account_revoke() -> tuple[str | None, bool]:
+        account_agent_id = await _seed_api_agent(
+            admin_database,
+            user_id=user_id,
+            client_id="account-reset",
+            name="Account Reset",
+        )
+        async with admin_database.sessions() as session:
+            await admin_client.app.state.oauth_service.revoke_user_tokens(
+                session, user_id=user_id, reason="account"
+            )
+            await session.commit()
+            agent = await session.get(McpAgent, account_agent_id)
+            tokens = (
+                await session.scalars(
+                    select(OAuthRefreshToken).where(OAuthRefreshToken.agent_id == account_agent_id)
+                )
+            ).all()
+            assert agent is not None
+            return agent.revoked_reason, all(token.revoked_at is not None for token in tokens)
+
+    assert asyncio.run(account_revoke()) == ("account", True)
+
+
+def _login_headers_after_password(client: TestClient) -> dict[str, str]:
+    response = client.post(
+        "/api/v1/auth/login",
+        json={"email": ADMIN_EMAIL, "password": "new-admin-password-456"},
+    )
+    assert response.status_code == 200, response.text
+    return {
+        "X-CSRF-Token": response.json()["csrfToken"],
+        "Origin": "http://testserver",
+    }

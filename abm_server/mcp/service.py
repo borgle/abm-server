@@ -790,6 +790,9 @@ class McpService:
             raise ValueError(
                 f"newPassword must be at least {self.settings.password_min_length} characters."
             )
+        revoke_agents = args.get("revokeAgents", True)
+        if not isinstance(revoke_agents, bool):
+            raise ValueError("revokeAgents must be a boolean.")
         async with self.database.sessions() as db:
             user = await db.get(User, auth.user.id)
             if user is None:
@@ -801,24 +804,27 @@ class McpService:
             user.password_hash = hash_password(new)
             user.updated_at = utcnow()
             await revoke_user_sessions(db, user_id=user.id)
-            await self.oauth.revoke_user_tokens(
-                db,
-                user_id=user.id,
-                except_token_id=auth.access_token_id,
-            )
+            if revoke_agents:
+                await self.oauth.revoke_user_tokens(
+                    db,
+                    user_id=user.id,
+                    except_agent_id=auth.agent_id,
+                    reason="password",
+                )
             record_audit(
                 db,
                 event_type="ABM_ACCOUNT_PASSWORD_CHANGED",
                 actor_user_id=user.id,
                 subject_user_id=user.id,
-                metadata={},
+                metadata={"revokeAgents": revoke_agents},
             )
             await db.commit()
         return _json_result(
             {
                 "status": "ok",
                 "message": (
-                    "Password changed. Other account sessions and OAuth credentials were revoked."
+                    "Password changed. Other account sessions were revoked"
+                    + (" and other MCP agents were revoked." if revoke_agents else ".")
                 ),
             }
         )

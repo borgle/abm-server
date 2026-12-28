@@ -481,3 +481,38 @@ def test_live_rebinding_narrows_and_widens_runtime_access(
     )
     restored = tool_call(admin_client, session_headers, "browser_open_session", {}, request_id=14)
     assert restored["isError"] is False
+
+
+def test_mcp_change_password_keeps_caller_agent_when_revoking_others(
+    admin_client: TestClient,
+    admin_database,
+) -> None:
+    headers = login_headers(admin_client)
+    caller = authorize_agent(admin_client, headers, client_name="Caller")
+    other = authorize_agent(admin_client, headers, client_name="Other")
+    caller_agent_id = _agent_id_for(admin_client, caller["client_id"])
+    other_agent_id = _agent_id_for(admin_client, other["client_id"])
+    session_headers = mcp_session(
+        admin_client,
+        headers={"Authorization": f"Bearer {caller['tokens']['access_token']}"},
+    )
+    result = tool_call(
+        admin_client,
+        session_headers,
+        "account_change_password",
+        {"currentPassword": ADMIN_PASSWORD, "newPassword": "new-admin-password-456"},
+    )
+    assert result["isError"] is False, result
+
+    async def states() -> tuple[str | None, str | None]:
+        async with admin_database.sessions() as session:
+            first = await session.get(McpAgent, caller_agent_id)
+            second = await session.get(McpAgent, other_agent_id)
+            assert first is not None and second is not None
+            return first.revoked_reason, second.revoked_reason
+
+    assert asyncio.run(states()) == (None, "password")
+    assert mcp_session(
+        admin_client,
+        headers={"Authorization": f"Bearer {caller['tokens']['access_token']}"},
+    )

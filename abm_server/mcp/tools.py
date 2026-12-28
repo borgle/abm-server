@@ -74,11 +74,13 @@ ACCOUNT_TOOLS: tuple[types.Tool, ...] = (
     ),
     _tool(
         "account_change_password",
-        "Change the current account password. This revokes other account sessions "
-        "and OAuth credentials.",
+        "Change the current account password. Other account sessions are revoked. "
+        "revokeAgents controls whether other MCP agents are revoked (default true); "
+        "the calling agent stays valid.",
         {
             "currentPassword": {"type": "string", "minLength": 1},
             "newPassword": {"type": "string", "minLength": 10},
+            "revokeAgents": {"type": "boolean", "default": True},
         },
         ["currentPassword", "newPassword"],
     ),
