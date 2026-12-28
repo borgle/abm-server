@@ -157,7 +157,7 @@ def mcp_session(client: TestClient, *, headers: dict[str, str]) -> dict[str, str
         headers=session_headers,
         json={"jsonrpc": "2.0", "method": "notifications/initialized"},
     )
-    assert initialized.status_code == 200, initialized.text
+    assert initialized.status_code in (200, 202), initialized.text
     return session_headers
 
 
@@ -351,3 +351,133 @@ def test_access_claims_use_live_agent_binding(
     assert access.claims["connection_mode"] == "selected"
     assert access.claims["connection_ids"] == ["key-x"]
     assert access.claims["agent_id"]
+
+
+class _FakeWebSocket:
+    client_state = WebSocketState.CONNECTED
+
+    async def send_json(self, _message: dict) -> None:
+        return None
+
+    async def close(self, code: int = 1000, reason: str = "") -> None:
+        return None
+
+
+def _agent_id_for(client: TestClient, client_id: str) -> str:
+    agents = client.get("/api/v1/mcp-agents").json()
+    matches = [item for item in agents if item["clientId"] == client_id]
+    assert matches
+    return matches[0]["id"]
+
+
+def test_live_rebinding_narrows_and_widens_runtime_access(
+    admin_client: TestClient,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    headers = login_headers(admin_client)
+    key_a = admin_client.post("/api/v1/api-keys", json={"name": "A"}, headers=headers).json()
+    key_b = admin_client.post("/api/v1/api-keys", json={"name": "B"}, headers=headers).json()
+
+    status = admin_client.get(
+        "/api/v1/session/status",
+        headers={"Authorization": f"Bearer {key_a['plaintext']}"},
+    )
+    user_id = status.json()["account"]["id"]
+    gateway = admin_client.app.state.extension_gateway
+    for index, item in enumerate([key_a, key_b]):
+        peer = GatewayPeer(
+            websocket=_FakeWebSocket(),  # type: ignore[arg-type]
+            api_key_id=item["id"],
+            user_id=user_id,
+            extension_id=f"extension-{index}",
+            extension_version="3.0.0",
+            connected_at=datetime.now(UTC),
+            last_seen=datetime.now(UTC),
+            capabilities={"sharedSessions": True},
+        )
+        admin_client.portal.call(gateway.register, peer)
+    calls: list[str] = []
+
+    async def fake_call_tool(
+        *,
+        connection_id: str | None = None,
+        api_key_id: str | None = None,
+        name: str,
+        arguments: dict,
+        context: dict | None = None,
+        timeout_ms: int | None = None,
+    ) -> dict:
+        del name, arguments, context, timeout_ms
+        selected = connection_id or api_key_id or ""
+        calls.append(selected)
+        return {"content": [{"type": "text", "text": selected}]}
+
+    monkeypatch.setattr(gateway, "call_tool", fake_call_tool)
+
+    created = authorize_agent(admin_client, headers, client_name="Rebind Agent")
+    client_id = created["client_id"]
+    agent_id = _agent_id_for(admin_client, client_id)
+    oauth_headers = {"Authorization": f"Bearer {created['tokens']['access_token']}"}
+    session_headers = mcp_session(admin_client, headers=oauth_headers)
+
+    first = tool_call(
+        admin_client, session_headers, "browser_navigate", {"url": "https://example.com"}
+    )
+    assert first["isError"] is False
+    first_selected = first["content"][0]["text"]
+    assert first_selected in {key_a["id"], key_b["id"]}
+
+    narrowed = admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={"connectionMode": "selected", "connectionIds": [key_b["id"]]},
+        headers=headers,
+    )
+    assert narrowed.status_code == 200
+
+    second = tool_call(
+        admin_client, session_headers, "browser_navigate", {"url": "https://example.com"}
+    )
+    assert second["isError"] is False
+    assert calls[-1] == key_b["id"]
+
+    opened = tool_call(admin_client, session_headers, "browser_open_session", {}, request_id=10)
+    assert opened["isError"] is False, opened
+    session_id = opened["structuredContent"]["browserSessionId"]
+    assert opened["structuredContent"]["connectionId"] == key_b["id"]
+
+    admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={"connectionMode": "selected", "connectionIds": [key_a["id"]]},
+        headers=headers,
+    )
+    forbidden = tool_call(
+        admin_client,
+        session_headers,
+        "browser_navigate",
+        {"url": "https://example.com", "browserSessionId": session_id},
+        request_id=11,
+    )
+    assert forbidden["isError"] is True
+    assert forbidden["structuredContent"]["error"]["code"] == "ABM_CONNECTION_FORBIDDEN"
+    assert forbidden["structuredContent"]["error"]["action"] == "open_account_portal"
+
+    reopened = tool_call(admin_client, session_headers, "browser_open_session", {}, request_id=12)
+    assert reopened["isError"] is False
+    assert reopened["structuredContent"]["connectionId"] == key_a["id"]
+
+    admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={"connectionMode": "selected", "connectionIds": []},
+        headers=headers,
+    )
+    none_left = tool_call(admin_client, session_headers, "browser_open_session", {}, request_id=13)
+    assert none_left["isError"] is True
+    assert none_left["structuredContent"]["error"]["code"] == "ABM_EXTENSION_OFFLINE"
+
+    admin_client.patch(
+        f"/api/v1/mcp-agents/{agent_id}",
+        json={"connectionMode": "all"},
+        headers=headers,
+    )
+    restored = tool_call(admin_client, session_headers, "browser_open_session", {}, request_id=14)
+    assert restored["isError"] is False

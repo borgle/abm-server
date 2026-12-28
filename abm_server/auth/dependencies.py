@@ -32,7 +32,8 @@ class RuntimeAuth:
     auth_kind: str = "api_key"
     scopes: tuple[str, ...] = ()
     access_token_id: str | None = None
-    connection_mode: str = "auto"
+    agent_id: str | None = None
+    connection_mode: str = "all"
     connection_ids: tuple[str, ...] = ()
 
 

@@ -327,7 +327,8 @@ class McpAuthMiddleware:
                             auth_kind="oauth",
                             scopes=tuple(access.scopes),
                             access_token_id=claims.get("token_id"),
-                            connection_mode=str(claims.get("connection_mode") or "auto"),
+                            agent_id=claims.get("agent_id"),
+                            connection_mode=str(claims.get("connection_mode") or "all"),
                             connection_ids=tuple(claims.get("connection_ids") or ()),
                         )
                         scope_fingerprint = ",".join(sorted(access.scopes))
@@ -1297,24 +1298,19 @@ class McpService:
                     action="wait",
                 )
             api_key_id = self.gateway.api_key_for_connection(connection_id)
-            preferred, allowed = self._connection_policy(auth)
+            allowed = self._connection_policy(auth)
             if api_key_id is None:
                 raise GatewayCallError(
                     "ABM_CONNECTION_FORBIDDEN",
                     "The browser connection is no longer available.",
-                    action="reauthenticate",
-                )
-            if preferred is not None and api_key_id != preferred:
-                raise GatewayCallError(
-                    "ABM_CONNECTION_FORBIDDEN",
-                    "This connection is not included in the current OAuth grant.",
-                    action="reauthenticate",
+                    action="open_account_portal",
                 )
             if allowed is not None and api_key_id not in allowed:
                 raise GatewayCallError(
                     "ABM_CONNECTION_FORBIDDEN",
-                    "This connection is not included in the current OAuth grant.",
-                    action="reauthenticate",
+                    "This browser connection is not included in the current agent binding. "
+                    "Adjust it in the console.",
+                    action="open_account_portal",
                 )
         else:
             connection_id = await self._gateway_connection_id(auth, ctx)
@@ -1425,31 +1421,19 @@ class McpService:
         context = request_context_var.get() or {}
         return context.get("mcp_session_id")
 
-    def _connection_policy(
-        self,
-        auth: RuntimeAuth,
-    ) -> tuple[str | None, set[str] | None]:
+    def _connection_policy(self, auth: RuntimeAuth) -> set[str] | None:
         if auth.api_key is not None:
-            return auth.api_key.id, None
-        if auth.connection_mode == "pinned":
-            if len(auth.connection_ids) != 1:
-                raise GatewayCallError(
-                    "ABM_CONNECTION_FORBIDDEN",
-                    "The OAuth grant is not bound to a valid browser connection. "
-                    "Reauthorize and try again.",
-                    action="reauthenticate",
-                )
-            return auth.connection_ids[0], None
-        if auth.connection_mode == "pool":
-            return None, set(auth.connection_ids)
-        return None, None
+            return None
+        if auth.connection_mode == "selected":
+            return set(auth.connection_ids)
+        return None
 
     async def _open_browser_session(
         self,
         auth: RuntimeAuth,
         args: dict[str, Any],
     ) -> types.CallToolResult:
-        preferred, allowed = self._connection_policy(auth)
+        allowed = self._connection_policy(auth)
         requested = args.get("connectionId")
         requested_connection_id: str | None = None
         if requested is not None:
@@ -1466,14 +1450,9 @@ class McpService:
             if allowed is not None and peer.api_key_id not in allowed:
                 raise GatewayCallError(
                     "ABM_CONNECTION_FORBIDDEN",
-                    "This connection is not included in the current OAuth grant.",
-                    action="reauthenticate",
-                )
-            if auth.connection_mode == "pinned" and preferred != peer.api_key_id:
-                raise GatewayCallError(
-                    "ABM_CONNECTION_FORBIDDEN",
-                    "This connection is not included in the current OAuth grant.",
-                    action="reauthenticate",
+                    "This browser connection is not included in the current agent binding. "
+                    "Adjust it in the console.",
+                    action="open_account_portal",
                 )
             requested_connection_id = peer.connection_id
         browser_session_id = f"bs_{secrets.token_urlsafe(24)}"
@@ -1492,7 +1471,7 @@ class McpService:
         connection_id = await self.gateway.acquire_connection_for_session(
             user_id=auth.user.id,
             session_id=browser_session_id,
-            preferred_api_key_id=None if requested_connection_id else preferred,
+            preferred_api_key_id=None,
             allowed_api_key_ids=allowed,
             preferred_connection_id=requested_connection_id,
             ttl_seconds=ttl_seconds,
@@ -1537,21 +1516,20 @@ class McpService:
 
     async def _gateway_connection_id(self, auth: RuntimeAuth, ctx: Any = None) -> str:
         session_id = self._current_mcp_session_id(ctx)
-        preferred_api_key_id, allowed_api_key_ids = self._connection_policy(auth)
+        allowed_api_key_ids = self._connection_policy(auth)
 
         if session_id:
             return await self.gateway.acquire_connection_for_session(
                 user_id=auth.user.id,
                 session_id=session_id,
-                preferred_api_key_id=preferred_api_key_id,
                 allowed_api_key_ids=allowed_api_key_ids,
             )
 
-        if auth.auth_kind == "oauth" and auth.connection_mode in {"auto", "pool"}:
+        if auth.auth_kind == "oauth":
             raise GatewayCallError(
                 "ABM_BROWSER_SESSION_REQUIRED",
-                "The current OAuth grant can use multiple browsers. "
-                "Call browser_open_session first.",
+                "This OAuth agent must open a browser session first. "
+                "Call browser_open_session.",
                 retryable=False,
                 action="open_browser_session",
             )
@@ -1560,8 +1538,6 @@ class McpService:
             for peer in self.gateway.connections_for_user(auth.user.id)
             if allowed_api_key_ids is None or peer.api_key_id in allowed_api_key_ids
         ]
-        if preferred_api_key_id is not None:
-            connections = [peer for peer in connections if peer.api_key_id == preferred_api_key_id]
         if not connections:
             raise GatewayCallError(
                 "ABM_EXTENSION_OFFLINE",
