@@ -188,9 +188,7 @@ def _normalize_extension_result(payload: dict[str, Any]) -> types.CallToolResult
                 data = item.get("data")
                 mime_type = item.get("mimeType")
                 if isinstance(data, str) and data and isinstance(mime_type, str) and mime_type:
-                    content.append(
-                        types.ImageContent(type="image", data=data, mimeType=mime_type)
-                    )
+                    content.append(types.ImageContent(type="image", data=data, mimeType=mime_type))
                     continue
             text = item.get("text")
             if isinstance(text, str):
@@ -1175,9 +1173,7 @@ class McpService:
                 "wechatSignatureMd": "wechat_signature_md",
                 "extras": "extras",
             }
-            values = {
-                target: args[source] for source, target in mapping.items() if source in args
-            }
+            values = {target: args[source] for source, target in mapping.items() if source in args}
             async with self.database.sessions() as db:
                 user = await db.get(User, auth.user.id)
                 if user is None:
@@ -1534,8 +1530,7 @@ class McpService:
         if auth.auth_kind == "oauth":
             raise GatewayCallError(
                 "ABM_BROWSER_SESSION_REQUIRED",
-                "This OAuth agent must open a browser session first. "
-                "Call browser_open_session.",
+                "This OAuth agent must open a browser session first. Call browser_open_session.",
                 retryable=False,
                 action="open_browser_session",
             )

@@ -21,7 +21,6 @@ from abm_server.models import (
     AccountAuditEvent,
     ApiKey,
     McpAgent,
-    OAuthAccessToken,
     OAuthRefreshToken,
     User,
     UserStatus,
@@ -193,7 +192,13 @@ async def test_revoke_delete_status_and_key_unlink(database: Database) -> None:
         assert await agent_status(session, agent) == "active"
         assert await remove_key_from_agents(session, user_id=user_id, key_id=active_id) == 0
 
-        await update_agent(session, user=user, agent_id=agent_id, connection_mode="selected", connection_ids=[active_id])
+        await update_agent(
+            session,
+            user=user,
+            agent_id=agent_id,
+            connection_mode="selected",
+            connection_ids=[active_id],
+        )
         assert await remove_key_from_agents(session, user_id=user_id, key_id=active_id) == 1
         await session.commit()
         await session.refresh(agent)

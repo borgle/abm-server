@@ -213,9 +213,7 @@ def test_authorization_creates_agent_and_tokens_reference_it(
     async def code_agent() -> McpAgent:
         async with admin_database.sessions() as session:
             row = await session.scalar(
-                select(OAuthAuthorizationCode).where(
-                    OAuthAuthorizationCode.agent_id.is_not(None)
-                )
+                select(OAuthAuthorizationCode).where(OAuthAuthorizationCode.agent_id.is_not(None))
             )
             assert row is not None
             agent = await session.get(McpAgent, row.agent_id)
@@ -267,7 +265,9 @@ def test_reauthorization_replaces_same_client_agents_only(
     async def agents() -> list[McpAgent]:
         async with admin_database.sessions() as session:
             rows = await session.scalars(
-                select(McpAgent).where(McpAgent.client_id == client_id).order_by(McpAgent.created_at)
+                select(McpAgent)
+                .where(McpAgent.client_id == client_id)
+                .order_by(McpAgent.created_at)
             )
             return list(rows.all())
 
@@ -344,9 +344,7 @@ def test_access_claims_use_live_agent_binding(
             await session.commit()
 
     asyncio.run(switch_binding())
-    access = asyncio.run(
-        admin_client.app.state.oauth_service.provider.load_access_token(token)
-    )
+    access = asyncio.run(admin_client.app.state.oauth_service.provider.load_access_token(token))
     assert access is not None
     assert access.claims["connection_mode"] == "selected"
     assert access.claims["connection_ids"] == ["key-x"]

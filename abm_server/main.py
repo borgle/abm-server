@@ -154,9 +154,7 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             await research_runner.mark_interrupted()
             await research_runner.start()
             session_cleanup = asyncio.create_task(_session_cleanup_loop(app_database, app_settings))
-            oauth_cleanup = asyncio.create_task(
-                _oauth_cleanup_loop(app_database, app_settings)
-            )
+            oauth_cleanup = asyncio.create_task(_oauth_cleanup_loop(app_database, app_settings))
             try:
                 yield
             finally:

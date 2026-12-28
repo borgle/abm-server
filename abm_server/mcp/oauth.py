@@ -446,8 +446,8 @@ class OAuthService:
                 )
             client = await db.get(OAuthClient, row.client_id)
             default_name = (
-                (client.client_name if client and client.client_name else "") or "MCP Agent"
-            )
+                client.client_name if client and client.client_name else ""
+            ) or "MCP Agent"
             default_name = default_name.strip()[:120] or "MCP Agent"
             agent = McpAgent(
                 user_id=user.id,

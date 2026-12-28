@@ -154,7 +154,6 @@ class OAuthRefreshToken(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
 
-
 __all__ = [
     "McpAgent",
     "OAuthAccessToken",
