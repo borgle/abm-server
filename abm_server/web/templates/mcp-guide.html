@@ -98,10 +98,11 @@ browser         <span data-i18n="auth.scope.browser">Run browser tools through t
 account:read    <span data-i18n="auth.scope.read">Read account, plan, and API key metadata</span>
 account:write   <span data-i18n="auth.scope.write">Create/revoke API keys and update account settings</span></code></pre>
       <p data-i18n="auth.oauth.note">
-        The authorization flow opens the ABM sign-in page. After sign-in, a consent page shows the
-        client name, scopes, and browser connections this client may use. Browser tools acquire an
-        exclusive connection through a server-issued <code>browserSessionId</code>; a connection
-        already held by another task returns <code>ABM_CONNECTION_BUSY</code>.
+        The authorization flow opens the ABM sign-in page. After sign-in, the consent page shows the
+        client name and scopes; the new agent defaults to all browsers. Adjust its binding in
+        Console → Connections &amp; Keys at any time. Browser tools acquire an exclusive connection
+        through a server-issued <code>browserSessionId</code>; a connection already held by another
+        task returns <code>ABM_CONNECTION_BUSY</code>.
       </p>
       <h3 data-i18n="auth.failure.title">2.2 Authentication failures</h3>
       <p data-i18n-html="auth.failure.body">
@@ -160,7 +161,7 @@ account:write   <span data-i18n="auth.scope.write">Create/revoke API keys and up
         <div><code>account_register</code><span data-i18n="tool.account_register">Submit a registration request (public tool)</span></div>
         <div><code>account_me</code><span data-i18n="tool.account_me">Read the current account and connection status</span></div>
         <div><code>account_update_profile</code><span data-i18n="tool.account_update_profile">Update the display name</span></div>
-        <div><code>account_change_password</code><span data-i18n="tool.account_change_password">Change the password and revoke other credentials</span></div>
+        <div><code>account_change_password</code><span data-i18n="tool.account_change_password">Change the password; optionally revoke other MCP agents</span></div>
         <div><code>api_key_list</code><span data-i18n="tool.api_key_list">List API Keys</span></div>
         <div><code>api_key_create</code><span data-i18n="tool.api_key_create">Create an API Key (one-time plaintext)</span></div>
         <div><code>api_key_revoke</code><span data-i18n="tool.api_key_revoke">Revoke an API Key</span></div>

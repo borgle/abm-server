@@ -43,7 +43,7 @@ const translations = {
     "auth.scope.read": "Read account, plan, and API key metadata",
     "auth.scope.write": "Create/revoke API keys and update account settings",
     "auth.oauth.note":
-      "The authorization flow opens the ABM sign-in page. After sign-in, a consent page shows the client name, scopes, and the browser connections this client may use. Browser tools acquire an exclusive connection through a server-issued browserSessionId; a connection already held by another task returns ABM_CONNECTION_BUSY.",
+      "The authorization flow opens the ABM sign-in page. After sign-in, the consent page shows the client name and scopes; the new agent defaults to all browsers. Adjust its binding in Console → Connections & Keys at any time. Browser tools acquire an exclusive connection through a server-issued browserSessionId; a connection already held by another task returns ABM_CONNECTION_BUSY.",
     "auth.failure.title": "2.2 Authentication failures",
     "auth.failure.body":
       "Authentication failures return <code>401</code> with the following response header:",
@@ -82,7 +82,7 @@ const translations = {
     "tool.account_me": "Read the current account and connection status",
     "tool.account_update_profile": "Update the display name",
     "tool.account_change_password":
-      "Change the password and revoke other credentials",
+      "Change the password; optionally revoke other MCP agents",
     "tool.api_key_list": "List API Keys",
     "tool.api_key_create": "Create an API Key (one-time plaintext)",
     "tool.api_key_revoke": "Revoke an API Key",
@@ -204,7 +204,7 @@ const translations = {
     "auth.scope.read": "读取账号、套餐和 API Key 元数据",
     "auth.scope.write": "创建/吊销 API Key、修改账号设置",
     "auth.oauth.note":
-      "授权过程中会打开 ABM 登录页。登录后显示同意页，确认客户端名称、scopes 和可使用的浏览器连接。浏览器工具通过服务端生成的 browserSessionId 独占一个连接；连接已被其他任务占用时返回 ABM_CONNECTION_BUSY。",
+      "授权过程中会打开 ABM 登录页。登录后同意页只确认客户端名称和 scopes；新 Agent 默认可使用全部浏览器。可随时在控制台「连接与 Key」中调整绑定。浏览器工具通过服务端生成的 browserSessionId 独占一个连接；连接已被其他任务占用时返回 ABM_CONNECTION_BUSY。",
     "auth.failure.title": "2.2 认证失败",
     "auth.failure.body":
       "认证失败返回 <code>401</code>，响应头包含：",
@@ -241,7 +241,7 @@ const translations = {
     "tool.account_register": "注册申请（公共工具）",
     "tool.account_me": "读取当前账号和连接状态",
     "tool.account_update_profile": "修改显示名称",
-    "tool.account_change_password": "修改密码并吊销其他凭证",
+    "tool.account_change_password": "修改密码，可选吊销其他 MCP Agent",
     "tool.api_key_list": "列出 API Key",
     "tool.api_key_create": "创建 API Key（一次性明文）",
     "tool.api_key_revoke": "吊销 API Key",

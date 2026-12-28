@@ -52,7 +52,7 @@ const translations = {
       "Sign in to the console, create an API Key, enter the server URL and key in the extension settings, and connect.",
     "install.step3.title": "Configure your MCP client",
     "install.step3.body":
-      "In your MCP client, connect to <code>{issuer}/mcp</code> and sign in with OAuth. The consent page lets you choose allowed browser connections.",
+      "In your MCP client, connect to <code>{issuer}/mcp</code> and sign in with OAuth. Browser access defaults to all browsers and can be adjusted in the console.",
     "install.download": "Get the latest release",
     "install.register": "Create an account",
     "install.cardTitle": "Chrome loading steps",
@@ -64,7 +64,7 @@ const translations = {
     "mcp.eyebrow": "MCP CONNECTION",
     "mcp.title": "OAuth with browser policy",
     "mcp.lead":
-      "The MCP client discovers the server and completes browser sign-in automatically. During consent you choose a fixed browser or a pool of browser connections.",
+      "The MCP client discovers the server and completes browser sign-in automatically. After consent, bind the agent to all browsers or specific API keys from the console.",
     "mcp.recommended": "Recommended",
     "mcp.oauth.title": "OAuth 2.1 sign-in",
     "mcp.oauth.body":
@@ -72,7 +72,7 @@ const translations = {
     "mcp.compatible": "Isolation",
     "mcp.key.title": "Browser task sessions",
     "mcp.key.body":
-      "A client can be fixed to one browser or allowed to use a pool. Each browser task gets a server-issued browserSessionId so parallel work does not collide.",
+      "Each agent can use all browsers or a selected set of API keys. Changes take effect on the next request. Each browser task gets a server-issued browserSessionId so parallel work does not collide.",
     "mcp.resourceLabel": "Resource",
     "mcp.metadataLabel": "Metadata",
     "mcp.guide": "Read the full installation and tool guide",
@@ -126,7 +126,7 @@ const translations = {
       "登录控制台创建 API Key，把服务地址和 Key 填入扩展设置，点击连接。",
     "install.step3.title": "配置 MCP 客户端",
     "install.step3.body":
-      "在 MCP 客户端中连接 <code>{issuer}/mcp</code> 并使用 OAuth 登录；授权页可以选择可操作的浏览器连接。",
+      "在 MCP 客户端中连接 <code>{issuer}/mcp</code> 并使用 OAuth 登录。授权后默认可操作全部浏览器，可在控制台调整绑定。",
     "install.download": "获取最新版本",
     "install.register": "创建账号",
     "install.cardTitle": "Chrome 加载步骤",
@@ -138,7 +138,7 @@ const translations = {
     "mcp.eyebrow": "MCP 连接",
     "mcp.title": "OAuth 与浏览器策略",
     "mcp.lead":
-      "MCP 客户端自动发现并完成浏览器登录；授权时可以选择固定一个浏览器，或指定一组浏览器连接。",
+      "MCP 客户端自动发现并完成浏览器登录；授权后可在控制台把 Agent 绑定到全部浏览器或指定 API Key。",
     "mcp.recommended": "推荐",
     "mcp.oauth.title": "OAuth 2.1 登录",
     "mcp.oauth.body":
@@ -146,7 +146,7 @@ const translations = {
     "mcp.compatible": "隔离",
     "mcp.key.title": "浏览器任务会话",
     "mcp.key.body":
-      "客户端可以固定到一个浏览器，也可以使用一组连接。每个任务获得服务端生成的 browserSessionId，避免并行任务互相干扰。",
+      "每个 Agent 可使用全部浏览器或指定一组 API Key，调整后下一个请求生效。每个浏览器任务通过服务端生成的 browserSessionId 隔离。",
     "mcp.resourceLabel": "资源",
     "mcp.metadataLabel": "元数据",
     "mcp.guide": "查看完整安装与工具手册",

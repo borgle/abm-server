@@ -14,6 +14,7 @@
 - `abm_*` API Key **不能**直接用于 `/mcp`。API Key 是给浏览器扩展与 REST 接口用的；MCP 侧通过 `api_key_list` / `api_key_create` / `api_key_revoke` 管理它们。
 - `/mcp/public` 只暴露 1 个工具 `account_register`（注册申请），其余工具一律返回 `ABM_TOOL_NOT_FOUND`，限流为 15 分钟 10 次。
 - 会话与租约：每次 `POST /mcp` 都重新校验 Bearer token 并写入请求上下文；`DELETE /mcp` 携带 `mcp-session-id` 时，`McpAuthMiddleware` 会调用 `gateway.release_session()` 释放该 MCP 会话占用的连接租约。
+- OAuth 授权页不再选择浏览器；每次授权创建一个 MCP Agent，默认 `connection_mode=all`。绑定关系可在控制台「连接与 Key」中查看与调整，调整后下一个 `/mcp` 请求生效；错误 `ABM_CONNECTION_FORBIDDEN` 的 `action` 为 `open_account_portal`，提示去控制台调整 Agent 绑定。
 - 浏览器工具要求目标账号至少有一个**在线扩展连接**；连接状态可用 `account_me` 查看。
 - 面向人的接入页面：`GET /docs/mcp`。
 
@@ -64,7 +65,7 @@
 | `account_register` | 提交注册申请（`/mcp/public` 上唯一可用工具，不泄露邮箱是否已存在） | `email`, `password`, `displayName`, `applicationNote` |
 | `account_me` | 当前凭证对应的账号、套餐、有效 Key 数量与扩展连接状态 | 无 |
 | `account_update_profile` | 修改显示名 | `displayName` |
-| `account_change_password` | 修改密码（会吊销其他会话与 OAuth 凭证） | `currentPassword`, `newPassword` |
+| `account_change_password` | 修改密码（可选 `revokeAgents`，默认吊销其他 Agent，调用方 Agent 保留） | `currentPassword`, `newPassword`, `revokeAgents?` |
 | `api_key_list` | 列出 API Key 元数据（不返回密钥本身） | 无 |
 | `api_key_create` | 创建 API Key 并在本次响应中返回一次明文 | `name` |
 | `api_key_revoke` | 吊销 API Key 并断开使用它的扩展连接 | `keyId` |

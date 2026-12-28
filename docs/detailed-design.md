@@ -1,6 +1,6 @@
 # ABM Server 详细设计与接口契约（v2.0）
 
-## 1. 数据库表结构与迁移链（SQLAlchemy 2.0 + Alembic `0001`–`0019`）
+## 1. 数据库表结构与迁移链（SQLAlchemy 2.0 + Alembic `0001`–`0020`）
 
 ### 1.1 身份与安全域 (`abm_server/models/identity.py`)
 - **`users`**：`id` (PK), `email` (Unique), `display_name`, `password_hash` (Argon2id), `role` (`admin`|`user`), `status` (`pending`|`active`|`disabled`), `plan_code` (`free`|`pro`|`max`), `plan_expires_at`, `email_verified_at`, `approved_at`, `approved_by`.
@@ -11,7 +11,7 @@
 - **`settings` & `account_audit_events`**：系统全局键值配置与不可篡改安全审计日志。
 
 ### 1.2 OAuth 2.1 与用量域 (`abm_server/models/oauth.py`, `usage.py`)
-- **`oauth_clients` / `oauth_authorization_codes` / `oauth_access_tokens` / `oauth_refresh_tokens`**：MCP OAuth 2.1 动态客户端注册、PKCE 授权码及绑定浏览器连接策略（`auto`|`pinned`|`allowlist`）的令牌表。
+- **`mcp_agents` / `oauth_clients` / `oauth_authorization_codes` / `oauth_access_tokens` / `oauth_refresh_tokens`**：MCP OAuth 2.1 动态客户端注册、PKCE 授权码与 MCP Agent 绑定表（`connection_mode` = `all`|`selected`，API Key 粒度，改绑实时生效）。
 - **`usage_daily` / `usage_alerts`**：按 `(user_id, day)` 聚合的 MCP 工具调用计数、创作生成、AI Token、采集页数及每日告警记录。
 
 ### 1.3 通用多渠道创作域 (`abm_server/models/creation.py`)

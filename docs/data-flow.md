@@ -62,10 +62,11 @@ sequenceDiagram
     Agent->>OAuth: POST /oauth/register (动态客户端注册)
     OAuth-->>Agent: client_id
     Agent->>Browser: 打开 /oauth/authorize?client_id=...&code_challenge=...
-    Browser->>OAuth: POST /oauth/authorize (用户确认授权 + 选择连接策略 auto/pinned/allowlist)
+    Browser->>OAuth: POST /oauth/authorize (用户确认授权；创建默认全部可用的 MCP Agent)
     OAuth-->>Agent: 302 Redirect 携带 authorization_code
     Agent->>OAuth: POST /oauth/token (code + code_verifier)
     OAuth-->>Agent: access_token + refresh_token
+    Browser->>OAuth: 控制台 PATCH /api/v1/mcp-agents/{id} 实时改绑
 
     Agent->>MCP: POST /mcp (tools/call: browser_open_session)
     MCP->>GW: 分配独占租约 browserSessionId

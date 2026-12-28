@@ -187,7 +187,7 @@
             <strong data-i18n="install.step3.title">Configure your MCP client</strong>
             <span data-i18n-html="install.step3.body">
               In your MCP client, connect to <code>{issuer}/mcp</code> and sign in with OAuth.
-              The consent page lets you choose the allowed browser connections.
+              Browser access defaults to all browsers and can be adjusted in the console.
             </span>
           </li>
         </ol>
@@ -238,8 +238,8 @@
         <h2 data-i18n="mcp.title">OAuth with browser policy</h2>
       </div>
       <p class="section-note" data-i18n="mcp.lead">
-        The MCP client discovers the server and completes browser sign-in automatically. During
-        consent you choose a fixed browser or a pool of browser connections.
+        The MCP client discovers the server and completes browser sign-in automatically. After
+        consent, bind the agent to all browsers or specific API keys from the console.
       </p>
     </header>
 
@@ -258,8 +258,9 @@
         <span class="tag" data-i18n="mcp.compatible">Isolation</span>
         <h3 data-i18n="mcp.key.title">Browser task sessions</h3>
         <p data-i18n="mcp.key.body">
-          A client can be fixed to one browser or allowed to use a pool. Each browser task gets a
-          server-issued browserSessionId so parallel work does not collide.
+          Each agent can use all browsers or a selected set of API keys. Changes take effect on the
+          next request. Each browser task gets a server-issued browserSessionId so parallel work
+          does not collide.
         </p>
         <pre><code>browser_open_session
 browser_navigate { browserSessionId }

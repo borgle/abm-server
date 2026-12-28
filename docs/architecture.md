@@ -100,7 +100,7 @@ graph TB
 |---|---|
 | `models/base.py` | `Base`, `utcnow`, 枚举类型（`UserRole`, `UserStatus`, `ApiKeyStatus`, `ConnectionMode`, `TokenKind`） |
 | `models/identity.py` | `User`, `AccountSession`, `ApiKey`, `Setting`, `AccountAuditEvent`, `AccountToken`, `AccountNotice`, `ExternalIdentity`, `SocialLoginState`, `SocialPendingRegistration` |
-| `models/oauth.py` | `OAuthClient`, `OAuthAuthorizationCode`, `OAuthAccessToken`, `OAuthRefreshToken` |
+| `models/oauth.py` | `McpAgent`, `OAuthClient`, `OAuthAuthorizationCode`, `OAuthAccessToken`, `OAuthRefreshToken` |
 | `models/usage.py` | `UsageDaily`, `UsageAlert` |
 | `models/creation.py` | `CreationProject`, `CreationAsset`, `CreationAssetVersion`, `CreationResearchJob`, `CreationJobEvent`, `CreationSource`, `CreationPublication`, `SystemConfig`, `CreationMedia`, `CreationExport`, **`CreationChannel`**, **`CreationBrandKit`** |
 | `models/billing.py` | **`UserCreditWallet`**, **`CreditLedgerEntry`**, **`RedemptionCode`**, **`BillingOrder`** |
