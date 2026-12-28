@@ -24,6 +24,8 @@ class Settings(BaseSettings):
     oauth_refresh_token_ttl_seconds: int = Field(default=30 * 24 * 60 * 60, ge=300)
     oauth_authorization_code_ttl_seconds: int = Field(default=300, ge=30)
     oauth_pending_ttl_seconds: int = Field(default=600, ge=60)
+    oauth_token_retention_days: int = Field(default=7, ge=1, le=3650)
+    oauth_agent_retention_days: int = Field(default=30, ge=1, le=3650)
     forwarded_allow_ips: str = "127.0.0.1"
     extension_id: str = "cojffalolochaigkgngieopcefcgbcag"
     extension_github_url: str = "https://github.com/borgle/abm-extension"

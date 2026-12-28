@@ -29,6 +29,7 @@ from .errors import ApiError, install_error_handlers
 from .extension_gateway import ExtensionGateway
 from .logging import configure_logging
 from .mcp import McpPathMiddleware, McpService
+from .mcp.maintenance import cleanup_oauth_data
 from .models import UserRole, UserStatus
 from .notices import NotificationService
 from .observability import metrics_host_allowed, metrics_payload
@@ -89,6 +90,21 @@ async def _session_cleanup_loop(database: Database, settings: Settings) -> None:
         await asyncio.sleep(12 * 60 * 60)
 
 
+async def _oauth_cleanup_loop(database: Database, settings: Settings) -> None:
+    """Prune expired OAuth agents, codes, and tokens once a day."""
+
+    while True:
+        try:
+            removed = await cleanup_oauth_data(database, settings)
+            if any(removed.values()):
+                logger.info("Pruned OAuth data: %s", removed)
+        except asyncio.CancelledError:
+            raise
+        except Exception:  # noqa: BLE001 - keep the loop alive
+            logger.exception("OAuth cleanup failed")
+        await asyncio.sleep(24 * 60 * 60)
+
+
 def create_app(settings: Settings | None = None, database: Database | None = None) -> FastAPI:
     app_settings = settings or get_settings()
     edition = resolve_edition(app_settings.edition)
@@ -138,12 +154,17 @@ def create_app(settings: Settings | None = None, database: Database | None = Non
             await research_runner.mark_interrupted()
             await research_runner.start()
             session_cleanup = asyncio.create_task(_session_cleanup_loop(app_database, app_settings))
+            oauth_cleanup = asyncio.create_task(
+                _oauth_cleanup_loop(app_database, app_settings)
+            )
             try:
                 yield
             finally:
-                session_cleanup.cancel()
-                with suppress(asyncio.CancelledError):
-                    await session_cleanup
+                for task in (session_cleanup, oauth_cleanup):
+                    task.cancel()
+                for task in (session_cleanup, oauth_cleanup):
+                    with suppress(asyncio.CancelledError):
+                        await task
                 await research_runner.shutdown()
                 await video_service.shutdown()
                 await extension_gateway.shutdown()
